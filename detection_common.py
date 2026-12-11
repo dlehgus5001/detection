@@ -6,9 +6,12 @@ import torch
 from PIL import Image
 
 
-def inference_parser():
+def inference_parser(default_model=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True, type=Path, help="Local model path")
+    parser.add_argument(
+        "--model", required=default_model is None, default=default_model, type=Path,
+        help="Local model path",
+    )
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--threshold", type=float, default=0.3)
@@ -23,21 +26,65 @@ def select_device(requested):
     return requested
 
 
-def run_transformers(model_class, processor_class):
-    parser = inference_parser()
+def open_onnx_session(path, device):
+    import onnxruntime as ort
+
+    providers = ["CPUExecutionProvider"]
+    if device == "cuda":
+        ort.preload_dlls()
+        providers.insert(0, "CUDAExecutionProvider")
+    session = ort.InferenceSession(str(path), providers=providers)
+    if device == "cuda" and "CUDAExecutionProvider" not in session.get_providers():
+        raise SystemExit("ONNX Runtime could not initialize CUDAExecutionProvider.")
+    return session
+
+
+def run_detr_onnx(path, image, device, threshold):
+    import numpy as np
+
+    session = open_onnx_session(path, device)
+    inputs = {item.name: item.shape for item in session.get_inputs()}
+    shape = inputs.get("images", [])
+    if set(inputs) != {"images", "orig_target_sizes"} or len(shape) != 4:
+        raise SystemExit("Expected a detector ONNX export with images and orig_target_sizes inputs.")
+    height, width = shape[-2:]
+    if not all(isinstance(value, int) and value > 0 for value in (height, width)):
+        raise SystemExit("The detector ONNX export must have fixed image height and width.")
+    resized = image.resize((width, height), Image.Resampling.BILINEAR)
+    batch = np.asarray(resized, dtype=np.float32).transpose(2, 0, 1)[None] / 255
+    labels, boxes, scores = session.run(
+        ["labels", "boxes", "scores"],
+        {"images": np.ascontiguousarray(batch), "orig_target_sizes": np.array([image.size], dtype=np.int64)},
+    )
+    return [
+        {"label_id": int(label), "label": str(label), "score": float(score), "box": box.tolist()}
+        for label, box, score in zip(labels[0], boxes[0], scores[0])
+        if score >= threshold
+    ]
+
+
+def run_transformers(model_class, processor_class, onnx_model=None):
+    parser = inference_parser(onnx_model)
     args = parser.parse_args()
-    if not args.model.is_dir():
-        parser.error("--model must be a local directory")
+    use_onnx = onnx_model is not None and args.model.is_file() and args.model.suffix.lower() == ".onnx"
+    if not use_onnx and not args.model.is_dir():
+        if onnx_model is not None:
+            parser.error("--model must be a local ONNX file or Hugging Face model directory")
+        parser.error("--model must be a local Hugging Face model directory")
     if not 0 <= args.threshold <= 1:
         parser.error("--threshold must be between 0 and 1")
 
     device = select_device(args.device)
+    with Image.open(args.image) as source:
+        image = source.convert("RGB")
+    if use_onnx:
+        print(json.dumps(run_detr_onnx(args.model, image, device, args.threshold)))
+        return
+
     processor = processor_class.from_pretrained(args.model, local_files_only=True)
     model = model_class.from_pretrained(
         args.model, local_files_only=True, use_pretrained_backbone=False
     ).to(device).eval()
-    with Image.open(args.image) as source:
-        image = source.convert("RGB")
     inputs = processor(images=image, return_tensors="pt").to(device)
     with torch.inference_mode():
         output = model(**inputs)

@@ -26,17 +26,24 @@ DETECTION_WHEELHOUSE=/mnt/wheels bash setup.sh
 
 ## 추론
 
-가중치와 이미지는 로컬에 준비합니다. DETR, RT-DETR, D-FINE은 해당 모델의 완전한 Hugging Face 형식 디렉터리(모델 설정, 이미지 전처리 설정, 가중치와 분할 파일 전체)를 오프라인 모드로 읽습니다. YOLOX는 공식 형식의 ONNX 내보내기 파일을 읽습니다.
+YOLOX, RT-DETR, D-FINE은 모델 폴더의 `weights/`에 있는 ONNX를 기본값으로 사용합니다. 세 파일에 각각 Apache-2.0 라이선스를 동봉했습니다.
 
-YOLOX-S의 공식 ONNX 파일은 [GitHub 릴리스](https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx)에서 받아 `yolox/weights/`에 포함했습니다. Apache-2.0 라이선스는 [동봉된 LICENSE](yolox/weights/LICENSE)에서 확인할 수 있습니다.
+| 모델 | 저장소의 파일 | 출처 |
+| --- | --- | --- |
+| YOLOX-S | `yolox/weights/yolox_s.onnx` | [공식 ONNX 릴리스](https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx) |
+| RT-DETR R18vd | `rt-detr/weights/rtdetr_r18vd_coco.onnx` | [공식 COCO PyTorch 가중치](https://github.com/lyuwenyu/storage/releases/download/v0.1/rtdetr_r18vd_dec3_6x_coco_from_paddle.pth)를 ONNX로 변환 |
+| D-FINE Nano | `d-fine/weights/dfine_n_coco.onnx` | [공식 COCO PyTorch 가중치](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_n_coco.pth)를 ONNX로 변환 |
+
+DETR은 `--model`에 로컬 Hugging Face 모델 폴더를 지정합니다. `config.json`, `preprocessor_config.json`, 가중치 파일을 같은 폴더에 둡니다. 분할 가중치는 인덱스와 모든 분할 파일이 필요합니다. RT-DETR과 D-FINE도 `--model`로 로컬 Hugging Face 모델 폴더를 지정할 수 있습니다.
 
 ```bash
-.venv/bin/python yolox/infer.py --model yolox/weights/yolox_s.onnx --image /data/sample.jpg
+.venv/bin/python yolox/infer.py --image /data/sample.jpg
 .venv/bin/python detr/infer.py --model /models/detr --image /data/sample.jpg
-.venv/bin/python rt-detr/infer.py --model /models/rt-detr --image /data/sample.jpg
-.venv/bin/python d-fine/infer.py --model /models/d-fine --image /data/sample.jpg
+.venv/bin/python rt-detr/infer.py --image /data/sample.jpg
+.venv/bin/python d-fine/infer.py --image /data/sample.jpg
 ```
 
 - 기본 `--device auto`는 사용 가능한 CUDA 장치가 있으면 GPU를 선택합니다. CPU를 지정하려면 `--device cpu`, GPU를 필수로 사용하려면 `--device cuda`를 추가합니다.
 - YOLOX의 동적 입력 크기는 `--size HEIGHT WIDTH`로 지정합니다. 공식 내보내기에서 `--decode_in_inference`를 사용했으면 `--decoded`를 추가합니다. stride 64를 포함하는 모델의 raw 출력에는 `--p6`를 추가합니다.
 - 출력은 JSON 배열이며, `box`는 원본 이미지의 픽셀 좌표 `[x_min, y_min, x_max, y_max]`입니다. `--threshold`로 최소 점수를 조정합니다.
+- 포함된 ONNX 모델의 `label_id`는 0부터 시작하는 COCO 클래스 인덱스입니다.

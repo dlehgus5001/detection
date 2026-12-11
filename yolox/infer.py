@@ -4,11 +4,9 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import onnxruntime as ort
-import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from detection_common import inference_parser, select_device
+from detection_common import inference_parser, open_onnx_session, select_device
 
 
 def preprocess(image, height, width):
@@ -61,7 +59,7 @@ def postprocess(output, scale, threshold, nms_threshold, image_shape):
 
 
 def main():
-    parser = inference_parser()
+    parser = inference_parser(Path(__file__).with_name("weights") / "yolox_s.onnx")
     parser.add_argument("--size", nargs=2, type=int, metavar=("HEIGHT", "WIDTH"), default=(640, 640))
     parser.add_argument("--nms-threshold", type=float, default=0.45)
     parser.add_argument("--decoded", action="store_true", help="Export used --decode_in_inference")
@@ -72,13 +70,7 @@ def main():
     if not 0 <= args.threshold <= 1 or not 0 <= args.nms_threshold <= 1:
         parser.error("thresholds must be between 0 and 1")
     device = select_device(args.device)
-    providers = ["CPUExecutionProvider"]
-    if device == "cuda":
-        ort.preload_dlls()
-        providers.insert(0, "CUDAExecutionProvider")
-    session = ort.InferenceSession(str(args.model), providers=providers)
-    if device == "cuda" and "CUDAExecutionProvider" not in session.get_providers():
-        raise SystemExit("ONNX Runtime could not initialize CUDAExecutionProvider.")
+    session = open_onnx_session(args.model, device)
     model_input = session.get_inputs()[0]
     height, width = [
         dimension if isinstance(dimension, int) else fallback

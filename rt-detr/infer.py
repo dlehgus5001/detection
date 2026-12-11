@@ -10,4 +10,7 @@ if __name__ == "__main__":
     os.environ["HF_HUB_OFFLINE"] = "1"
     from transformers import RTDetrForObjectDetection, RTDetrImageProcessor
 
-    run_transformers(RTDetrForObjectDetection, RTDetrImageProcessor)
+    run_transformers(
+        RTDetrForObjectDetection, RTDetrImageProcessor,
+        onnx_model=Path(__file__).with_name("weights") / "rtdetr_r18vd_coco.onnx",
+    )
