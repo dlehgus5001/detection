@@ -24,21 +24,24 @@ DETECTION_WHEELHOUSE=/mnt/wheels bash setup.sh
 
 이 모드는 패키지 인덱스 접속과 Python 자동 다운로드를 비활성화합니다. GitHub에 접속할 수 없는 머신에는 저장소 소스도 함께 반입합니다.
 
+통합 반입 패키지를 풀었다면 `detection/`에서 `DETECTION_WHEELHOUSE="$PWD/wheelhouse" bash setup.sh`를 실행합니다. `uv` 설치가 필요하면 패키지에 포함된 `uv` wheel을 로컬 Python 환경에 설치한 뒤 해당 환경의 `uv`를 PATH에 추가합니다.
+
 ## 추론
 
-YOLOX, RT-DETR, D-FINE은 모델 폴더의 `weights/`에 있는 ONNX를 기본값으로 사용합니다. 세 파일에 각각 Apache-2.0 라이선스를 동봉했습니다.
+네 모델 모두 각 모델 폴더의 `weights/`에 있는 ONNX를 기본값으로 사용합니다. 각 폴더에 Apache-2.0 라이선스를 동봉했습니다.
 
 | 모델 | 저장소의 파일 | 출처 |
 | --- | --- | --- |
 | YOLOX-S | `yolox/weights/yolox_s.onnx` | [공식 ONNX 릴리스](https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx) |
+| DETR ResNet-50 | `detr/weights/detr.onnx` | [DETR-ONNX v1.0.0 공개 변환본](https://github.com/zhouzq-thu/DETR-ONNX/releases/tag/v1.0.0) |
 | RT-DETR R18vd | `rt-detr/weights/rtdetr_r18vd_coco.onnx` | [공식 COCO PyTorch 가중치](https://github.com/lyuwenyu/storage/releases/download/v0.1/rtdetr_r18vd_dec3_6x_coco_from_paddle.pth)를 ONNX로 변환 |
 | D-FINE Nano | `d-fine/weights/dfine_n_coco.onnx` | [공식 COCO PyTorch 가중치](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_n_coco.pth)를 ONNX로 변환 |
 
-DETR은 `--model`에 로컬 Hugging Face 모델 폴더를 지정합니다. `config.json`, `preprocessor_config.json`, 가중치 파일을 같은 폴더에 둡니다. 분할 가중치는 인덱스와 모든 분할 파일이 필요합니다. RT-DETR과 D-FINE도 `--model`로 로컬 Hugging Face 모델 폴더를 지정할 수 있습니다.
+DETR의 `detr.onnx`, `detr.data.01`, `detr.data.02`는 같은 폴더에 보관합니다. DETR, RT-DETR, D-FINE은 `--model`로 로컬 Hugging Face 모델 폴더를 지정할 수도 있습니다. 모델 폴더에는 `config.json`, `preprocessor_config.json`, 가중치 파일을 함께 넣습니다. 분할 가중치는 인덱스와 모든 분할 파일이 필요합니다.
 
 ```bash
 .venv/bin/python yolox/infer.py --image /data/sample.jpg
-.venv/bin/python detr/infer.py --model /models/detr --image /data/sample.jpg
+.venv/bin/python detr/infer.py --image /data/sample.jpg
 .venv/bin/python rt-detr/infer.py --image /data/sample.jpg
 .venv/bin/python d-fine/infer.py --image /data/sample.jpg
 ```
@@ -46,4 +49,4 @@ DETR은 `--model`에 로컬 Hugging Face 모델 폴더를 지정합니다. `conf
 - 기본 `--device auto`는 사용 가능한 CUDA 장치가 있으면 GPU를 선택합니다. CPU를 지정하려면 `--device cpu`, GPU를 필수로 사용하려면 `--device cuda`를 추가합니다.
 - YOLOX의 동적 입력 크기는 `--size HEIGHT WIDTH`로 지정합니다. 공식 내보내기에서 `--decode_in_inference`를 사용했으면 `--decoded`를 추가합니다. stride 64를 포함하는 모델의 raw 출력에는 `--p6`를 추가합니다.
 - 출력은 JSON 배열이며, `box`는 원본 이미지의 픽셀 좌표 `[x_min, y_min, x_max, y_max]`입니다. `--threshold`로 최소 점수를 조정합니다.
-- 포함된 ONNX 모델의 `label_id`는 0부터 시작하는 COCO 클래스 인덱스입니다.
+- DETR ONNX의 `label_id`는 COCO 카테고리 ID입니다. 나머지 ONNX 모델은 0부터 시작하는 COCO 클래스 인덱스를 출력합니다.

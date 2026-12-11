@@ -63,7 +63,18 @@ def run_detr_onnx(path, image, device, threshold):
     ]
 
 
-def run_transformers(model_class, processor_class, onnx_model=None):
+def detection_records(detections, labels):
+    return [
+        {"label_id": label, "label": labels.get(label, str(label)), "score": score, "box": box}
+        for score, label, box in zip(
+            detections["scores"].tolist(),
+            detections["labels"].tolist(),
+            detections["boxes"].tolist(),
+        )
+    ]
+
+
+def run_transformers(model_class, processor_class, onnx_model=None, onnx_runner=run_detr_onnx):
     parser = inference_parser(onnx_model)
     args = parser.parse_args()
     use_onnx = onnx_model is not None and args.model.is_file() and args.model.suffix.lower() == ".onnx"
@@ -78,7 +89,7 @@ def run_transformers(model_class, processor_class, onnx_model=None):
     with Image.open(args.image) as source:
         image = source.convert("RGB")
     if use_onnx:
-        print(json.dumps(run_detr_onnx(args.model, image, device, args.threshold)))
+        print(json.dumps(onnx_runner(args.model, image, device, args.threshold), ensure_ascii=False))
         return
 
     processor = processor_class.from_pretrained(args.model, local_files_only=True)
@@ -92,16 +103,5 @@ def run_transformers(model_class, processor_class, onnx_model=None):
             output, threshold=args.threshold, target_sizes=[(image.height, image.width)]
         )[0]
 
-    records = []
-    for score, label, box in zip(
-        detections["scores"].tolist(),
-        detections["labels"].tolist(),
-        detections["boxes"].tolist(),
-    ):
-        records.append({
-            "label_id": label,
-            "label": model.config.id2label.get(label, str(label)),
-            "score": score,
-            "box": box,
-        })
+    records = detection_records(detections, model.config.id2label)
     print(json.dumps(records, ensure_ascii=False))
