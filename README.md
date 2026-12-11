@@ -28,8 +28,10 @@ DETECTION_WHEELHOUSE=/mnt/wheels bash setup.sh
 
 가중치와 이미지는 로컬에 준비합니다. DETR, RT-DETR, D-FINE은 해당 모델의 완전한 Hugging Face 형식 디렉터리(모델 설정, 이미지 전처리 설정, 가중치와 분할 파일 전체)를 오프라인 모드로 읽습니다. YOLOX는 공식 형식의 ONNX 내보내기 파일을 읽습니다.
 
+YOLOX-S의 공식 ONNX 파일은 [GitHub 릴리스](https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx)에서 받아 `yolox/weights/`에 포함했습니다. Apache-2.0 라이선스는 [동봉된 LICENSE](yolox/weights/LICENSE)에서 확인할 수 있습니다.
+
 ```bash
-.venv/bin/python yolox/infer.py --model /models/yolox_s.onnx --image /data/sample.jpg
+.venv/bin/python yolox/infer.py --model yolox/weights/yolox_s.onnx --image /data/sample.jpg
 .venv/bin/python detr/infer.py --model /models/detr --image /data/sample.jpg
 .venv/bin/python rt-detr/infer.py --model /models/rt-detr --image /data/sample.jpg
 .venv/bin/python d-fine/infer.py --model /models/d-fine --image /data/sample.jpg
