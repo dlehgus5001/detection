@@ -1,0 +1,4 @@
+torch==2.8.0+cu129
+torchvision==0.23.0+cu129
+transformers==4.57.3
+Pillow>=10.4,<13

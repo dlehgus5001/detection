@@ -1,0 +1,13 @@
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from detection_common import run_transformers
+
+
+if __name__ == "__main__":
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    from transformers import RTDetrForObjectDetection, RTDetrImageProcessor
+
+    run_transformers(RTDetrForObjectDetection, RTDetrImageProcessor)

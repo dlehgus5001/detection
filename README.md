@@ -1,0 +1,40 @@
+# 객체 검출 모델 실행
+
+Linux x86-64, Python 3.12, PyTorch 2.8.0, CUDA 12.9 기준입니다. 각 모델 폴더에 이미지 한 장을 추론하는 `infer.py`와 `requirements.txt`가 있습니다.
+
+## 설치
+
+저장소 루트에서 `bash setup.sh`를 실행하면 `uv`로 `.venv`를 만들고 네 모델의 의존성을 설치합니다. 한 모델만 설치하려면 `bash setup.sh detr`처럼 폴더 이름을 넘깁니다.
+
+기본 설치에는 공식 PyTorch wheel 호스트 `download-r2.pytorch.org`, PyPI 및 wheel 다운로드 호스트 `pypi.org`, `files.pythonhosted.org` 접근이 필요합니다. 의존성은 `DETECTION_PACKAGE_INDEX`로 내부 PyPI 미러를 지정할 수 있습니다.
+
+### 폐쇄망 설치
+
+패키지 다운로드가 허용된 Linux x86-64 머신에서 Python 3.12와 pip로 PyTorch CUDA wheel 및 전이 의존성을 한 폴더에 내려받습니다. 한 모델만 준비하려면 명령 끝에 모델 폴더 이름을 추가합니다. 전체 wheel은 수 GB입니다.
+
+```bash
+bash setup.sh --download "$PWD/wheelhouse"
+```
+
+소스, wheelhouse, 모델 파일을 허용된 경로로 폐쇄망 머신에 옮깁니다. 대상 머신에는 Python 3.12와 `uv`가 필요하며, GPU 추론에는 CUDA 12.9 빌드를 지원하는 NVIDIA 드라이버도 필요합니다. 이전에 준비한 로컬 wheelhouse가 있으면 그대로 지정할 수 있습니다.
+
+```bash
+DETECTION_WHEELHOUSE=/mnt/wheels bash setup.sh
+```
+
+이 모드는 패키지 인덱스 접속과 Python 자동 다운로드를 비활성화합니다. GitHub에 접속할 수 없는 머신에는 저장소 소스도 함께 반입합니다.
+
+## 추론
+
+가중치와 이미지는 로컬에 준비합니다. DETR, RT-DETR, D-FINE은 해당 모델의 완전한 Hugging Face 형식 디렉터리(모델 설정, 이미지 전처리 설정, 가중치와 분할 파일 전체)를 오프라인 모드로 읽습니다. YOLOX는 공식 형식의 ONNX 내보내기 파일을 읽습니다.
+
+```bash
+.venv/bin/python yolox/infer.py --model /models/yolox_s.onnx --image /data/sample.jpg
+.venv/bin/python detr/infer.py --model /models/detr --image /data/sample.jpg
+.venv/bin/python rt-detr/infer.py --model /models/rt-detr --image /data/sample.jpg
+.venv/bin/python d-fine/infer.py --model /models/d-fine --image /data/sample.jpg
+```
+
+- 기본 `--device auto`는 사용 가능한 CUDA 장치가 있으면 GPU를 선택합니다. CPU를 지정하려면 `--device cpu`, GPU를 필수로 사용하려면 `--device cuda`를 추가합니다.
+- YOLOX의 동적 입력 크기는 `--size HEIGHT WIDTH`로 지정합니다. 공식 내보내기에서 `--decode_in_inference`를 사용했으면 `--decoded`를 추가합니다. stride 64를 포함하는 모델의 raw 출력에는 `--p6`를 추가합니다.
+- 출력은 JSON 배열이며, `box`는 원본 이미지의 픽셀 좌표 `[x_min, y_min, x_max, y_max]`입니다. `--threshold`로 최소 점수를 조정합니다.
