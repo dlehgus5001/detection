@@ -12,10 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from detection_common import detection_records, open_onnx_session, run_transformers
 
 
-def run_onnx(path, image, device, threshold):
+def run_onnx(path, image, device, threshold, threads=None):
     from transformers import DetrImageProcessor
 
-    session = open_onnx_session(path, device)
+    session = open_onnx_session(path, device, threads)
     inputs = session.get_inputs()
     if len(inputs) != 1 or inputs[0].name != "input" or len(inputs[0].shape) != 4:
         raise SystemExit("Expected a DETR ONNX export with one input named 'input'.")

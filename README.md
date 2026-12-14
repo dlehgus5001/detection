@@ -67,6 +67,7 @@ python d-fine/infer.py --image /data/sample.jpg --device cpu
 
 - `setup.sh`로 만든 환경을 사용한다면 먼저 `source .venv/bin/activate`를 실행합니다.
 - 기본 `--device auto`는 사용 가능한 CUDA 장치가 있으면 GPU를 선택합니다. CPU를 지정하려면 `--device cpu`, GPU를 필수로 사용하려면 `--device cuda`를 추가합니다.
+- ONNX Runtime은 프로세스에 허용된 CPU 개수를 기준으로 연산용 스레드를 최대 4개 사용합니다. `--threads 2`처럼 개수를 직접 지정할 수 있습니다. 스레드 수를 명시하면 ONNX Runtime이 스레드를 특정 CPU에 자동으로 고정하지 않습니다.
 - YOLOX의 동적 입력 크기는 `--size HEIGHT WIDTH`로 지정합니다. 공식 내보내기에서 `--decode_in_inference`를 사용했으면 `--decoded`를 추가합니다. stride 64를 포함하는 모델의 raw 출력에는 `--p6`를 추가합니다.
 - 출력은 JSON 배열이며, `box`는 원본 이미지의 픽셀 좌표 `[x_min, y_min, x_max, y_max]`입니다. `--threshold`로 최소 점수를 조정합니다.
 - DETR ONNX의 `label_id`는 COCO 카테고리 ID입니다. 나머지 ONNX 모델은 0부터 시작하는 COCO 클래스 인덱스를 출력합니다.

@@ -70,7 +70,7 @@ def main():
     if not 0 <= args.threshold <= 1 or not 0 <= args.nms_threshold <= 1:
         parser.error("thresholds must be between 0 and 1")
     device = select_device(args.device)
-    session = open_onnx_session(args.model, device)
+    session = open_onnx_session(args.model, device, args.threads)
     model_input = session.get_inputs()[0]
     height, width = [
         dimension if isinstance(dimension, int) else fallback

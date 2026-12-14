@@ -1,9 +1,17 @@
 import argparse
 import json
+import os
 from pathlib import Path
 
 import torch
 from PIL import Image
+
+
+def positive_thread_count(value):
+    threads = int(value)
+    if threads < 1:
+        raise argparse.ArgumentTypeError("thread count must be greater than zero")
+    return threads
 
 
 def inference_parser(default_model=None):
@@ -15,6 +23,10 @@ def inference_parser(default_model=None):
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--threshold", type=float, default=0.3)
+    parser.add_argument(
+        "--threads", type=positive_thread_count,
+        help="ONNX Runtime CPU threads (default: up to 4 available CPUs)",
+    )
     return parser
 
 
@@ -26,23 +38,33 @@ def select_device(requested):
     return requested
 
 
-def open_onnx_session(path, device):
+def open_onnx_session(path, device, threads=None):
     import onnxruntime as ort
+
+    if threads is None:
+        try:
+            available_cpus = len(os.sched_getaffinity(0))
+        except (AttributeError, OSError):
+            available_cpus = os.cpu_count() or 1
+        threads = min(4, max(1, available_cpus))
+    options = ort.SessionOptions()
+    # An explicit thread count avoids ONNX Runtime's automatic CPU affinity.
+    options.intra_op_num_threads = threads
 
     providers = ["CPUExecutionProvider"]
     if device == "cuda":
         ort.preload_dlls()
         providers.insert(0, "CUDAExecutionProvider")
-    session = ort.InferenceSession(str(path), providers=providers)
+    session = ort.InferenceSession(str(path), sess_options=options, providers=providers)
     if device == "cuda" and "CUDAExecutionProvider" not in session.get_providers():
         raise SystemExit("ONNX Runtime could not initialize CUDAExecutionProvider.")
     return session
 
 
-def run_detr_onnx(path, image, device, threshold):
+def run_detr_onnx(path, image, device, threshold, threads=None):
     import numpy as np
 
-    session = open_onnx_session(path, device)
+    session = open_onnx_session(path, device, threads)
     inputs = {item.name: item.shape for item in session.get_inputs()}
     shape = inputs.get("images", [])
     if set(inputs) != {"images", "orig_target_sizes"} or len(shape) != 4:
@@ -89,7 +111,8 @@ def run_transformers(model_class, processor_class, onnx_model=None, onnx_runner=
     with Image.open(args.image) as source:
         image = source.convert("RGB")
     if use_onnx:
-        print(json.dumps(onnx_runner(args.model, image, device, args.threshold), ensure_ascii=False))
+        detections = onnx_runner(args.model, image, device, args.threshold, threads=args.threads)
+        print(json.dumps(detections, ensure_ascii=False))
         return
 
     processor = processor_class.from_pretrained(args.model, local_files_only=True)
