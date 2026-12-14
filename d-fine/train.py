@@ -35,6 +35,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", required=True, type=Path, help="Root of the training dataset")
     parser.add_argument("--data-format", choices=("coco", "yolo"), default="coco")
+    parser.add_argument("--clip-labels", action="store_true", help="Clip normalized YOLO annotations at image boundaries")
     parser.add_argument("--output-dir", required=True, type=Path, help="Training checkpoint directory")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     parser.add_argument("--epochs", type=int, help="Total epochs (default: upstream Nano schedule)")
@@ -51,6 +52,8 @@ def main():
         parser.error("--batch-size must be positive and --workers must be nonnegative")
     if args.epochs is not None and args.epochs < 1:
         parser.error("--epochs must be positive")
+    if args.clip_labels and args.data_format != "yolo":
+        parser.error("--clip-labels requires --data-format yolo")
 
     model_dir = Path(__file__).resolve().parent
     upstream = model_dir / "upstream"
@@ -66,7 +69,7 @@ def main():
             sys.path.insert(0, str(model_dir.parent))
             from convert_yolo_to_coco import load_yolo_dataset
 
-            documents, _ = load_yolo_dataset(dataset, ("train", "val"))
+            documents, _ = load_yolo_dataset(dataset, ("train", "val"), clip_labels=args.clip_labels)
             train_dir, val_dir = dataset / "images/train", dataset / "images/val"
             train_size, val_size = (len(documents[split]["images"]) for split in ("train", "val"))
             num_classes = len(documents["train"]["categories"])

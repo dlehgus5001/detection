@@ -14,7 +14,7 @@ SPLITS = {"train": "train2017", "val": "val2017", "test": "test2017"}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 
-def read_boxes(label_path, width, height):
+def read_boxes(label_path, width, height, *, clip_labels=False):
     for line_number, line in enumerate(label_path.read_text(encoding="utf-8-sig").splitlines(), 1):
         fields = line.split()
         if not fields:
@@ -25,11 +25,21 @@ def read_boxes(label_path, width, height):
             coordinates = [float(field) for field in fields[1:]]
         except ValueError as exc:
             raise ValueError(f"{location}: expected a class ID followed by numeric coordinates") from exc
-        if class_id < 0 or not all(math.isfinite(value) and 0 <= value <= 1 for value in coordinates):
-            raise ValueError(f"{location}: expected a nonnegative class ID and coordinates in [0, 1]")
+        if class_id < 0:
+            raise ValueError(f"{location}: class ID must be nonnegative, got {class_id}")
+        for index, value in enumerate(coordinates, 1):
+            if not math.isfinite(value):
+                raise ValueError(f"{location}: coordinate {index} must be finite, got {fields[index]}")
+            if not clip_labels and not 0 <= value <= 1:
+                raise ValueError(
+                    f"{location}: coordinate {index} is outside [0, 1]: {fields[index]}. "
+                    "Use --clip-labels for normalized annotations crossing the image boundary."
+                )
 
         if len(coordinates) == 4:
             center_x, center_y, box_width, box_height = coordinates
+            if box_width <= 0 or box_height <= 0:
+                raise ValueError(f"{location}: box width and height must be positive")
             x1, x2 = center_x - box_width / 2, center_x + box_width / 2
             y1, y2 = center_y - box_height / 2, center_y + box_height / 2
         elif len(coordinates) >= 6 and len(coordinates) % 2 == 0:
@@ -46,7 +56,7 @@ def read_boxes(label_path, width, height):
         yield class_id, [left, top, right - left, bottom - top]
 
 
-def read_yolo_split(source, split):
+def read_yolo_split(source, split, *, clip_labels=False):
     source_images = source / "images" / split
     source_labels = source / "labels" / split
     for directory in (source_images, source_labels):
@@ -78,7 +88,7 @@ def read_yolo_split(source, split):
         })
         label_path = (source_labels / relative_path).with_suffix(".txt")
         if label_path.is_file():
-            for class_id, box in read_boxes(label_path, width, height):
+            for class_id, box in read_boxes(label_path, width, height, clip_labels=clip_labels):
                 annotations.append({
                     "id": len(annotations) + 1, "image_id": image_id, "category_id": class_id,
                     "bbox": box, "area": box[2] * box[3], "iscrowd": 0,
@@ -90,8 +100,8 @@ def read_yolo_split(source, split):
     return images, annotations, missing_labels
 
 
-def load_yolo_dataset(source, splits, class_names=None):
-    converted = {split: read_yolo_split(source, split) for split in splits}
+def load_yolo_dataset(source, splits, class_names=None, *, clip_labels=False):
+    converted = {split: read_yolo_split(source, split, clip_labels=clip_labels) for split in splits}
     observed = {
         annotation["category_id"]
         for _, annotations, _ in converted.values()
@@ -123,14 +133,14 @@ def load_yolo_dataset(source, splits, class_names=None):
     return documents, missing_labels
 
 
-def convert_dataset(source, destination, class_names, *, link_images=False):
+def convert_dataset(source, destination, class_names, *, link_images=False, clip_labels=False):
     source = source.resolve()
     destination = destination.resolve()
     if destination.exists():
         raise ValueError(f"Output already exists: {destination}")
     if any(destination.is_relative_to(source / name) for name in ("images", "labels")):
         raise ValueError("Place the output outside the source images and labels directories")
-    documents, missing_labels = load_yolo_dataset(source, SPLITS, class_names)
+    documents, missing_labels = load_yolo_dataset(source, SPLITS, class_names, clip_labels=clip_labels)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
         output = Path(temporary) / "dataset"
@@ -171,9 +181,13 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="New COCO dataset directory")
     parser.add_argument("--class-names", type=Path, help="Optional UTF-8 file with one name per YOLO class ID")
     parser.add_argument("--link-images", action="store_true", help="Reference the source image folders with symlinks")
+    parser.add_argument("--clip-labels", action="store_true", help="Clip normalized annotations crossing image boundaries")
     args = parser.parse_args()
     try:
-        convert_dataset(args.input, args.output, args.class_names, link_images=args.link_images)
+        convert_dataset(
+            args.input, args.output, args.class_names, link_images=args.link_images,
+            clip_labels=args.clip_labels,
+        )
     except (OSError, ValueError) as exc:
         parser.exit(1, f"Conversion failed: {exc}\n")
 

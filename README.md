@@ -96,6 +96,8 @@ python convert_yolo_to_coco.py --input /data/my-yolo --output /data/COCO-linked 
 
 `--data-format yolo`를 지정하면 `images/{train,val}/`와 `labels/{train,val}/`가 있는 원본 폴더를 바로 사용합니다. 기존 YOLO 박스와 폴리곤 라벨을 학습 시작 시 메모리에서 읽습니다. 원본 사진 경로를 사용하고, COCO JSON이나 별도 데이터셋 폴더를 디스크에 만들지 않습니다. 이미 변환한 COCO 폴더에는 기본 옵션인 `--data-format coco`를 사용합니다.
 
+정규화된 라벨에서 물체가 이미지 경계를 넘는 경우 `--clip-labels`를 추가하면 학습용 박스를 이미지 안으로 자릅니다. 변환 명령에도 같은 옵션을 사용할 수 있습니다. 잘못된 클래스 ID나 유효한 영역이 없는 박스는 파일과 줄 번호를 표시합니다.
+
 기존 Python 3.12 / PyTorch 2.8 환경을 활성화하고, 저장소 루트에서 학습용 추가 패키지를 설치합니다. 설치기는 현재 Torch·torchvision·NumPy 및 CUDA 런타임 패키지 버전을 고정한 채 로컬 wheel을 확인합니다. 설치 계획에 런타임 패키지가 포함되면 중단하며, 선택된 추가 wheel만 의존성 재설치 없이 적용합니다. `/mnt/training-wheels`는 학습 패키지와 그 간접 의존성을 담은 로컬 wheel 폴더입니다.
 
 ```bash
