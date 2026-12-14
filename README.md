@@ -72,7 +72,7 @@ python d-fine/infer.py --image /data/sample.jpg --device cpu
 - 출력은 JSON 배열이며, `box`는 원본 이미지의 픽셀 좌표 `[x_min, y_min, x_max, y_max]`입니다. `--threshold`로 최소 점수를 조정합니다.
 - DETR ONNX의 `label_id`는 COCO 카테고리 ID입니다. 나머지 ONNX 모델은 0부터 시작하는 COCO 클래스 인덱스를 출력합니다.
 
-## 사용자 데이터 학습 준비
+## COCO 데이터셋으로 변환
 
 `images/{train,val,test}/`와 `labels/{train,val,test}/`가 들어 있는 폴더를 지정합니다. 예를 들어 `images/train/324.jpg`의 라벨은 `labels/train/324.txt`입니다.
 
@@ -92,13 +92,15 @@ python convert_yolo_to_coco.py --input /data/my-yolo --output /data/COCO-linked 
 
 ### D-FINE Nano 학습
 
-`d-fine/upstream/`에는 [D-FINE 원본 커밋](https://github.com/Peterande/D-FINE/tree/c09540b2475cc6eff45b1e1322bbb28eea19bb26)의 학습 소스, 모델 설정, 라이선스가 들어 있습니다. `d-fine/train.py`는 변환된 COCO 데이터에서 클래스 수와 train·val 경로를 읽고, 기본적으로 [공식 COCO 체크포인트](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_n_coco.pth)인 `d-fine/weights/dfine_n_coco.pth`로 파인튜닝합니다.
+`d-fine/upstream/`에는 [D-FINE 원본 커밋](https://github.com/Peterande/D-FINE/tree/c09540b2475cc6eff45b1e1322bbb28eea19bb26)의 학습 소스, 모델 설정, 라이선스가 들어 있습니다. `d-fine/train.py`는 train·val 데이터에서 클래스 수를 읽고, 기본적으로 [공식 COCO 체크포인트](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_n_coco.pth)인 `d-fine/weights/dfine_n_coco.pth`로 파인튜닝합니다.
+
+`--data-format yolo`를 지정하면 `images/{train,val}/`와 `labels/{train,val}/`가 있는 원본 폴더를 바로 사용합니다. 기존 YOLO 박스와 폴리곤 라벨을 학습 시작 시 메모리에서 읽습니다. 원본 사진 경로를 사용하고, COCO JSON이나 별도 데이터셋 폴더를 디스크에 만들지 않습니다. 이미 변환한 COCO 폴더에는 기본 옵션인 `--data-format coco`를 사용합니다.
 
 기존 Python 3.12 / PyTorch 2.8 환경을 활성화하고, 저장소 루트에서 학습용 추가 패키지를 설치합니다. 설치기는 현재 Torch·torchvision·NumPy 및 CUDA 런타임 패키지 버전을 고정한 채 로컬 wheel을 확인합니다. 설치 계획에 런타임 패키지가 포함되면 중단하며, 선택된 추가 wheel만 의존성 재설치 없이 적용합니다. `/mnt/training-wheels`는 학습 패키지와 그 간접 의존성을 담은 로컬 wheel 폴더입니다.
 
 ```bash
 python d-fine/install_training_deps.py --wheelhouse /mnt/training-wheels
-CUDA_VISIBLE_DEVICES=0 python d-fine/train.py --data /data/COCO \
+CUDA_VISIBLE_DEVICES=0 python d-fine/train.py --data /data/my-yolo --data-format yolo \
   --output-dir /runs/dfine-smoke --epochs 1 --batch-size 2 --use-amp
 ```
 

@@ -46,7 +46,7 @@ def read_boxes(label_path, width, height):
         yield class_id, [left, top, right - left, bottom - top]
 
 
-def convert_split(source, split, output_images, *, link_images=False):
+def read_yolo_split(source, split):
     source_images = source / "images" / split
     source_labels = source / "labels" / split
     for directory in (source_images, source_labels):
@@ -69,10 +69,6 @@ def convert_split(source, split, output_images, *, link_images=False):
 
     images, annotations = [], []
     missing_labels = 0
-    if link_images:
-        output_images.symlink_to(source_images, target_is_directory=True)
-    else:
-        output_images.mkdir()
     for image_id, relative_path in enumerate(image_paths, 1):
         source_image = source_images / relative_path
         with Image.open(source_image) as image:
@@ -89,14 +85,42 @@ def convert_split(source, split, output_images, *, link_images=False):
                 })
         else:
             missing_labels += 1
-        if not link_images:
-            target_image = output_images / relative_path
-            target_image.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source_image, target_image)
-
     if split == "train" and not annotations:
         raise ValueError("The training split has no annotated objects")
     return images, annotations, missing_labels
+
+
+def load_yolo_dataset(source, splits, class_names=None):
+    converted = {split: read_yolo_split(source, split) for split in splits}
+    observed = {
+        annotation["category_id"]
+        for _, annotations, _ in converted.values()
+        for annotation in annotations
+    }
+    if class_names is None:
+        names = {class_id: f"class_{class_id}" for class_id in sorted(observed)}
+    else:
+        names = {
+            class_id: name.strip()
+            for class_id, name in enumerate(class_names.read_text(encoding="utf-8-sig").splitlines())
+        }
+        if not all(names.values()) or not observed.issubset(names):
+            raise ValueError("Class names must be nonempty and cover every observed YOLO class ID")
+    category_ids = {original_id: category_id for category_id, original_id in enumerate(names)}
+    categories = [
+        {"id": category_ids[original_id], "name": name, "supercategory": "object"}
+        for original_id, name in names.items()
+    ]
+    documents, missing_labels = {}, {}
+    for split, (images, annotations, missing) in converted.items():
+        for annotation in annotations:
+            annotation["category_id"] = category_ids[annotation["category_id"]]
+        documents[split] = {
+            "info": {"description": "Converted YOLO bounding boxes"},
+            "images": images, "annotations": annotations, "categories": categories,
+        }
+        missing_labels[split] = missing
+    return documents, missing_labels
 
 
 def convert_dataset(source, destination, class_names, *, link_images=False):
@@ -106,55 +130,39 @@ def convert_dataset(source, destination, class_names, *, link_images=False):
         raise ValueError(f"Output already exists: {destination}")
     if any(destination.is_relative_to(source / name) for name in ("images", "labels")):
         raise ValueError("Place the output outside the source images and labels directories")
+    documents, missing_labels = load_yolo_dataset(source, SPLITS, class_names)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
         output = Path(temporary) / "dataset"
         annotations_dir = output / "annotations"
         annotations_dir.mkdir(parents=True)
-        converted = {
-            split: convert_split(source, split, output / folder, link_images=link_images)
-            for split, folder in SPLITS.items()
-        }
-        observed = {
-            annotation["category_id"]
-            for _, annotations, _ in converted.values()
-            for annotation in annotations
-        }
-        if class_names is None:
-            names = {class_id: f"class_{class_id}" for class_id in sorted(observed)}
-        else:
-            names = dict(enumerate(class_names.read_text(encoding="utf-8-sig").splitlines()))
-            names = {class_id: name.strip() for class_id, name in names.items()}
-            if not all(names.values()) or not observed.issubset(names):
-                raise ValueError("Class names must be nonempty and cover every observed YOLO class ID")
-        category_ids = {original_id: category_id for category_id, original_id in enumerate(names)}
-        categories = [
-            {"id": category_ids[original_id], "name": name, "supercategory": "object"}
-            for original_id, name in names.items()
-        ]
-        stats = []
-        for split, (images, annotations, missing) in converted.items():
-            for annotation in annotations:
-                annotation["category_id"] = category_ids[annotation["category_id"]]
-            document = {
-                "info": {"description": "Converted YOLO bounding boxes"},
-                "images": images, "annotations": annotations, "categories": categories,
-            }
-            (annotations_dir / f"instances_{SPLITS[split]}.json").write_text(
+        for split, folder in SPLITS.items():
+            source_images = source / "images" / split
+            output_images = output / folder
+            document = documents[split]
+            if link_images:
+                output_images.symlink_to(source_images, target_is_directory=True)
+            else:
+                output_images.mkdir()
+                for image in document["images"]:
+                    relative_path = image["file_name"]
+                    target_image = output_images / relative_path
+                    target_image.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source_images / relative_path, target_image)
+            (annotations_dir / f"instances_{folder}.json").write_text(
                 json.dumps(document, ensure_ascii=False) + "\n", encoding="utf-8"
-            )
-            stats.append(
-                f"{split}: {len(images)} images, {len(annotations)} boxes, "
-                f"{missing} images without a label file"
             )
         if destination.exists():
             raise ValueError(f"Output already exists: {destination}")
         output.rename(destination)
 
     print(f"COCO dataset: {destination}")
-    print(f"Classes: {len(categories)}")
-    for line in stats:
-        print(line)
+    print(f"Classes: {len(documents['train']['categories'])}")
+    for split, document in documents.items():
+        print(
+            f"{split}: {len(document['images'])} images, {len(document['annotations'])} boxes, "
+            f"{missing_labels[split]} images without a label file"
+        )
 
 
 def main():

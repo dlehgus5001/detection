@@ -1,4 +1,4 @@
-"""Fine-tune the bundled D-FINE Nano model on a local COCO dataset."""
+"""Fine-tune the bundled D-FINE Nano model on a local COCO or YOLO dataset."""
 
 import argparse
 import json
@@ -20,9 +20,21 @@ def read_split(root, split):
     return image_dir, annotation_path, categories, len(document["images"])
 
 
+def memory_annotations(document):
+    if not hasattr(os, "memfd_create"):
+        raise ValueError("Direct YOLO input requires Linux memory-backed file support")
+    descriptor = os.memfd_create("dfine-annotations")
+    with open(descriptor, "w", encoding="utf-8", closefd=False) as handle:
+        json.dump(document, handle, ensure_ascii=False)
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    os.set_inheritable(descriptor, True)
+    return Path(f"/proc/self/fd/{descriptor}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", required=True, type=Path, help="Converted COCO dataset directory")
+    parser.add_argument("--data", required=True, type=Path, help="Root of the training dataset")
+    parser.add_argument("--data-format", choices=("coco", "yolo"), default="coco")
     parser.add_argument("--output-dir", required=True, type=Path, help="Training checkpoint directory")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     parser.add_argument("--epochs", type=int, help="Total epochs (default: upstream Nano schedule)")
@@ -48,13 +60,24 @@ def main():
         parser.error(f"Missing PyTorch checkpoint: {checkpoint}")
 
     dataset = args.data.resolve()
+    documents = None
     try:
-        train_dir, train_json, train_categories, train_size = read_split(dataset, "train2017")
-        val_dir, val_json, val_categories, val_size = read_split(dataset, "val2017")
+        if args.data_format == "yolo":
+            sys.path.insert(0, str(model_dir.parent))
+            from convert_yolo_to_coco import load_yolo_dataset
+
+            documents, _ = load_yolo_dataset(dataset, ("train", "val"))
+            train_dir, val_dir = dataset / "images/train", dataset / "images/val"
+            train_size, val_size = (len(documents[split]["images"]) for split in ("train", "val"))
+            num_classes = len(documents["train"]["categories"])
+        else:
+            train_dir, train_json, train_categories, train_size = read_split(dataset, "train2017")
+            val_dir, val_json, val_categories, val_size = read_split(dataset, "val2017")
+            if train_categories != val_categories:
+                raise ValueError("Training and validation categories must match")
+            num_classes = len(train_categories)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        parser.error(f"Cannot read COCO dataset: {exc}")
-    if train_categories != val_categories:
-        parser.error("Training and validation categories must match")
+        parser.error(f"Cannot read {args.data_format.upper()} dataset: {exc}")
     if train_size < args.batch_size or val_size == 0:
         parser.error("Need at least one training batch and one validation image")
 
@@ -70,8 +93,14 @@ def main():
         if not torch.cuda.is_available():
             parser.error("CUDA is unavailable in the active PyTorch environment")
 
+    if documents is not None:
+        try:
+            train_json, val_json = (memory_annotations(documents[split]) for split in ("train", "val"))
+        except (OSError, ValueError) as exc:
+            parser.error(f"Cannot create memory-backed annotations: {exc}")
+
     overrides = [
-        f"num_classes={len(train_categories)}",
+        f"num_classes={num_classes}",
         "remap_mscoco_category=False",
         f"train_dataloader.total_batch_size={args.batch_size}",
         f"val_dataloader.total_batch_size={args.batch_size}",
