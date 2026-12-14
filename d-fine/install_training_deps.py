@@ -1,4 +1,4 @@
-"""Install D-FINE add-ons from a local wheelhouse without changing the runtime."""
+"""Install training add-ons from a local wheelhouse without changing the runtime."""
 
 import argparse
 import json
@@ -26,6 +26,10 @@ def is_runtime(name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheelhouse", required=True, type=Path, help="Local directory containing training wheels")
+    parser.add_argument(
+        "--requirements", type=Path, default=Path(__file__).with_name("requirements-train.txt"),
+        help="Model requirements-train.txt (defaults to D-FINE)",
+    )
     args = parser.parse_args()
     wheelhouse = args.wheelhouse.resolve()
     if not wheelhouse.is_dir():
@@ -40,7 +44,9 @@ def main():
     if missing:
         parser.error(f"Activate the existing runtime first. Missing: {', '.join(sorted(missing))}")
 
-    requirements = Path(__file__).with_name("requirements-train.txt").resolve()
+    requirements = args.requirements.resolve()
+    if not requirements.is_file():
+        parser.error(f"Requirements file not found: {requirements}")
     pip = [
         sys.executable, "-m", "pip", "--disable-pip-version-check", "install",
         "--no-index", "--no-cache-dir", "--only-binary=:all:", "--find-links", str(wheelhouse),
@@ -49,7 +55,7 @@ def main():
     environment["PIP_CONFIG_FILE"] = os.devnull
 
     try:
-        with tempfile.TemporaryDirectory(prefix="dfine-pip-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="detection-pip-") as temporary:
             constraints = Path(temporary) / "runtime.txt"
             constraints.write_text(
                 "".join(f"{name}=={version}\n" for name, version in sorted(runtime.items())),
@@ -74,7 +80,7 @@ def main():
             if wheels:
                 subprocess.run([*pip, "--no-deps", *wheels], env=environment, check=True)
             else:
-                print("D-FINE training dependencies are already installed.")
+                print(f"Training dependencies from {requirements} are already installed.")
     except subprocess.CalledProcessError as exc:
         raise SystemExit(exc.returncode) from None
 

@@ -89,6 +89,7 @@ class DetSolver(BaseSolver):
                 writer=self.writer,
                 use_wandb=self.use_wandb,
                 output_dir=self.output_dir,
+                num_visualization_sample_batch=args.yaml_cfg.get("num_visualization_sample_batch", 1),
             )
 
             if self.lr_warmup_scheduler is None or self.lr_warmup_scheduler.finished():
@@ -115,6 +116,7 @@ class DetSolver(BaseSolver):
                 epoch,
                 self.use_wandb,
                 output_dir=self.output_dir,
+                num_visualization_sample_batch=args.yaml_cfg.get("num_visualization_sample_batch", 1),
             )
 
             # TODO

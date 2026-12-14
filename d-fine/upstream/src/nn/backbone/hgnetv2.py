@@ -444,6 +444,7 @@ class HGNetv2(nn.Module):
         freeze_norm=True,
         pretrained=True,
         local_model_dir="weight/hgnetv2/",
+        pretrained_path=None,
     ):
         super().__init__()
         self.use_lab = use_lab
@@ -500,7 +501,10 @@ class HGNetv2(nn.Module):
         if freeze_norm:
             self._freeze_norm(self)
 
-        if pretrained:
+        if pretrained and pretrained_path is not None:
+            self.load_state_dict(torch.load(pretrained_path, map_location="cpu", weights_only=True))
+            print(f"Loaded HGNetV2 {name} from {pretrained_path}")
+        elif pretrained:
             RED, GREEN, RESET = "\033[91m", "\033[92m", "\033[0m"
             try:
                 # If the file doesn't exist locally, download from the URL

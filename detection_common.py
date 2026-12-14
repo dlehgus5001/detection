@@ -25,7 +25,7 @@ def inference_parser(default_model=None):
     parser.add_argument("--threshold", type=float, default=0.3)
     parser.add_argument(
         "--threads", type=positive_thread_count,
-        help="ONNX Runtime CPU threads (default: up to 4 available CPUs)",
+        help="CPU threads for ONNX or PyTorch checkpoint inference",
     )
     return parser
 
@@ -96,14 +96,20 @@ def detection_records(detections, labels):
     ]
 
 
-def run_transformers(model_class, processor_class, onnx_model=None, onnx_runner=run_detr_onnx):
+def run_transformers(
+    model_class, processor_class, onnx_model=None, onnx_runner=run_detr_onnx, checkpoint_runner=None
+):
     parser = inference_parser(onnx_model)
     args = parser.parse_args()
     use_onnx = onnx_model is not None and args.model.is_file() and args.model.suffix.lower() == ".onnx"
-    if not use_onnx and not args.model.is_dir():
+    use_checkpoint = checkpoint_runner is not None and args.model.is_file() and args.model.suffix.lower() == ".pth"
+    if not (use_onnx or use_checkpoint or args.model.is_dir()):
+        formats = ["Hugging Face model directory"]
         if onnx_model is not None:
-            parser.error("--model must be a local ONNX file or Hugging Face model directory")
-        parser.error("--model must be a local Hugging Face model directory")
+            formats.append("ONNX file")
+        if checkpoint_runner is not None:
+            formats.append("PyTorch .pth checkpoint")
+        parser.error(f"--model must be a local {' or '.join(formats)}")
     if not 0 <= args.threshold <= 1:
         parser.error("--threshold must be between 0 and 1")
 
@@ -112,6 +118,10 @@ def run_transformers(model_class, processor_class, onnx_model=None, onnx_runner=
         image = source.convert("RGB")
     if use_onnx:
         detections = onnx_runner(args.model, image, device, args.threshold, threads=args.threads)
+        print(json.dumps(detections, ensure_ascii=False))
+        return
+    if use_checkpoint:
+        detections = checkpoint_runner(args.model, image, device, args.threshold, threads=args.threads)
         print(json.dumps(detections, ensure_ascii=False))
         return
 

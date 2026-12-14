@@ -65,11 +65,24 @@ def main():
     parser.add_argument("--decoded", action="store_true", help="Export used --decode_in_inference")
     parser.add_argument("--p6", action="store_true", help="Raw output includes stride 64")
     args = parser.parse_args()
-    if not args.model.is_file():
-        parser.error("--model must be a local YOLOX ONNX file")
+    if not args.model.is_file() or args.model.suffix.lower() not in (".onnx", ".pth"):
+        parser.error("--model must be a local YOLOX ONNX file or PyTorch .pth checkpoint")
     if not 0 <= args.threshold <= 1 or not 0 <= args.nms_threshold <= 1:
         parser.error("thresholds must be between 0 and 1")
     device = select_device(args.device)
+    if args.model.suffix.lower() == ".pth":
+        from PIL import Image
+        from backend import build
+        from training_common import infer_checkpoint
+
+        with Image.open(args.image) as source:
+            image = source.convert("RGB")
+        records = infer_checkpoint(
+            "yolox", build, args.model, image, device, args.threshold, threads=args.threads,
+            nms_threshold=args.nms_threshold,
+        )
+        print(json.dumps(records, ensure_ascii=False))
+        return
     session = open_onnx_session(args.model, device, args.threads)
     model_input = session.get_inputs()[0]
     height, width = [

@@ -12,6 +12,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from detection_common import detection_records, open_onnx_session, run_transformers
 
 
+def run_checkpoint(*args, **kwargs):
+    from backend import build
+    from training_common import infer_checkpoint
+
+    return infer_checkpoint("detr", build, *args, **kwargs)
+
+
 def run_onnx(path, image, device, threshold, threads=None):
     from transformers import DetrImageProcessor
 
@@ -44,4 +51,5 @@ if __name__ == "__main__":
         DetrForObjectDetection, DetrImageProcessor,
         onnx_model=Path(__file__).with_name("weights") / "detr.onnx",
         onnx_runner=run_onnx,
+        checkpoint_runner=run_checkpoint,
     )

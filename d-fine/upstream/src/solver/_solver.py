@@ -205,6 +205,8 @@ class BaseSolver(object):
 
         # For resume
         state["last_epoch"] = self.last_epoch
+        if "class_names" in self.cfg.yaml_cfg:
+            state["class_names"] = self.cfg.yaml_cfg["class_names"]
 
         for k, v in self.__dict__.items():
             if hasattr(v, "state_dict"):
