@@ -4,6 +4,25 @@ Linux x86-64, Python 3.12, PyTorch 2.8.0, CUDA 12.9 기준입니다. 각 모델 
 
 ## 설치
 
+### 기존 Python 환경 사용
+
+Python 3.12와 PyTorch `2.8.0+cu129`를 준비한 환경을 활성화한 뒤 저장소 루트에서 버전을 확인합니다.
+
+```bash
+python -c 'import sys, torch; print(sys.version.split()[0], torch.__version__, torch.version.cuda, torch.cuda.is_available())'
+```
+
+필요한 패키지를 로컬 wheel 폴더에서 설치하려면 아래처럼 실행합니다. 한 모델만 사용하는 경우 해당 모델의 `requirements.txt`만 지정합니다.
+
+```bash
+python -m pip install --no-index --find-links /mnt/wheels \
+  -r yolox/requirements.txt -r detr/requirements.txt \
+  -r rt-detr/requirements.txt -r d-fine/requirements.txt
+python -m pip check
+```
+
+### 새 가상환경 설치
+
 저장소 루트에서 `bash setup.sh`를 실행하면 `uv`로 `.venv`를 만들고 네 모델의 의존성을 설치합니다. 한 모델만 설치하려면 `bash setup.sh detr`처럼 폴더 이름을 넘깁니다.
 
 기본 설치에는 공식 PyTorch wheel 호스트 `download-r2.pytorch.org`, PyPI 및 wheel 다운로드 호스트 `pypi.org`, `files.pythonhosted.org` 접근이 필요합니다. 의존성은 `DETECTION_PACKAGE_INDEX`로 내부 PyPI 미러를 지정할 수 있습니다.
@@ -40,13 +59,41 @@ DETECTION_WHEELHOUSE=/mnt/wheels bash setup.sh
 DETR의 `detr.onnx`, `detr.data.01`, `detr.data.02`는 같은 폴더에 보관합니다. DETR, RT-DETR, D-FINE은 `--model`로 로컬 Hugging Face 모델 폴더를 지정할 수도 있습니다. 모델 폴더에는 `config.json`, `preprocessor_config.json`, 가중치 파일을 함께 넣습니다. 분할 가중치는 인덱스와 모든 분할 파일이 필요합니다.
 
 ```bash
-.venv/bin/python yolox/infer.py --image /data/sample.jpg
-.venv/bin/python detr/infer.py --image /data/sample.jpg
-.venv/bin/python rt-detr/infer.py --image /data/sample.jpg
-.venv/bin/python d-fine/infer.py --image /data/sample.jpg
+python yolox/infer.py --image /data/sample.jpg --device cpu
+python detr/infer.py --image /data/sample.jpg --device cpu
+python rt-detr/infer.py --image /data/sample.jpg --device cpu
+python d-fine/infer.py --image /data/sample.jpg --device cpu
 ```
 
+- `setup.sh`로 만든 환경을 사용한다면 먼저 `source .venv/bin/activate`를 실행합니다.
 - 기본 `--device auto`는 사용 가능한 CUDA 장치가 있으면 GPU를 선택합니다. CPU를 지정하려면 `--device cpu`, GPU를 필수로 사용하려면 `--device cuda`를 추가합니다.
 - YOLOX의 동적 입력 크기는 `--size HEIGHT WIDTH`로 지정합니다. 공식 내보내기에서 `--decode_in_inference`를 사용했으면 `--decoded`를 추가합니다. stride 64를 포함하는 모델의 raw 출력에는 `--p6`를 추가합니다.
 - 출력은 JSON 배열이며, `box`는 원본 이미지의 픽셀 좌표 `[x_min, y_min, x_max, y_max]`입니다. `--threshold`로 최소 점수를 조정합니다.
 - DETR ONNX의 `label_id`는 COCO 카테고리 ID입니다. 나머지 ONNX 모델은 0부터 시작하는 COCO 클래스 인덱스를 출력합니다.
+
+## 사용자 데이터 학습 준비
+
+`images/{train,val,test}/`와 `labels/{train,val,test}/`가 들어 있는 폴더를 지정합니다. 예를 들어 `images/train/324.jpg`의 라벨은 `labels/train/324.txt`입니다.
+
+```bash
+python convert_yolo_to_coco.py --input /data/my-yolo --output /data/COCO
+```
+
+Pillow가 설치된 환경에서 실행합니다. 클래스 번호 뒤에 정규화된 꼭짓점 쌍이 있으면 꼭짓점을 감싸는 박스로 변환합니다. 표준 YOLO 박스 행 `class cx cy width height`도 읽습니다. 결과는 `train2017/`, `val2017/`, `test2017/`와 `annotations/instances_{train,val,test}2017.json`입니다. 이미지는 새 출력 폴더에 복사됩니다.
+
+기본 클래스 이름은 원본 YOLO ID를 사용한 `class_0` 형식입니다. COCO 카테고리 ID는 모든 분할에 걸쳐 0부터 연속으로 부여합니다. 원래 클래스 순서와 이름을 지정하려면 `--class-names /data/classes.txt`를 추가합니다. 파일의 첫 줄이 ID 0입니다. 빈 라벨과 라벨 파일이 없는 이미지는 배경 샘플로 처리하며, 누락 파일 수는 분할별로 출력합니다.
+
+### 학습 프로젝트 설정
+
+아래 명령은 각 모델의 원본 학습 소스 루트에서 실행합니다. `N`은 변환기가 출력한 클래스 수입니다. 예를 들어 데이터에 클래스 `0`만 있으면 `N`은 `1`입니다. 변환 데이터, 원본 학습 소스와 학습 의존성, 학습 초기화용 PyTorch 체크포인트 또는 백본을 폐쇄망에 준비합니다. 이 저장소에 동봉된 ONNX는 추론용입니다.
+
+YAML을 사용하는 모델은 학습 이미지에 `/data/COCO/train2017`, 학습 라벨에 `/data/COCO/annotations/instances_train2017.json`을 지정합니다. 검증은 각각 `val2017`, `instances_val2017.json`을 사용합니다.
+
+| 모델 | 변환 데이터 연결 |
+| --- | --- |
+| YOLOX-S | `python tools/train.py -n yolox-s -d 1 -b 8 data_dir /data/COCO num_classes N`를 원본 YOLOX에서 실행합니다. [원본 소스](https://github.com/Megvii-BaseDetection/YOLOX) |
+| DETR ResNet-50 | 원본 `models/detr.py`의 객체 검출 클래스 수를 `N`으로 설정하고 ImageNet ResNet-50 백본을 로컬 캐시에 준비합니다. `python main.py --coco_path /data/COCO --batch_size 2 --output_dir /runs/detr`로 실행합니다. [원본 소스](https://github.com/facebookresearch/detr) |
+| RT-DETR R18vd | `rtdetr_pytorch/`에서 `configs/dataset/coco_detection.yml`의 train·val 경로를 설정하고 `num_classes: N`, `remap_mscoco_category: False`를 지정합니다. `python tools/train.py -c configs/rtdetr/rtdetr_r18vd_6x_coco.yml`로 실행합니다. 원본 v1 학습 코드는 Python 3.11 이하와 torchvision 0.15 계열을 사용하는 별도 호환 환경이 필요합니다. [원본 소스](https://github.com/lyuwenyu/RT-DETR/tree/main/rtdetr_pytorch) |
+| D-FINE Nano | `configs/dataset/custom_detection.yml`에 train·val 경로, `num_classes: N`, `remap_mscoco_category: False`를 지정합니다. `torchrun --standalone --nproc_per_node=1 train.py -c configs/dfine/custom/dfine_hgnetv2_n_custom.yml --use-amp -u train_dataloader.total_batch_size=4 val_dataloader.total_batch_size=4`로 실행합니다. [원본 소스](https://github.com/Peterande/D-FINE) |
+
+학습에는 train과 val을 지정하고, 최종 평가에는 `test2017/`과 `instances_test2017.json`을 사용합니다.
