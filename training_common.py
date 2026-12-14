@@ -109,6 +109,9 @@ def load_detector_weights(model, state, allowed_mismatch):
     for key, tensor in current.items():
         if key in state and tensor.shape == state[key].shape:
             compatible[key] = state[key]
+        elif key not in state and key.endswith(".num_batches_tracked"):
+            # Official weights converted from Paddle omit PyTorch's batch counter.
+            continue
         elif not any(part in key for part in allowed_mismatch):
             raise ValueError(f"Checkpoint is missing a compatible tensor for {key}")
     model.load_state_dict(compatible, strict=False)
