@@ -88,7 +88,7 @@ Pillow가 설치된 환경에서 실행합니다. 클래스 번호 뒤에 정규
 
 `d-fine/upstream/`에는 [D-FINE 원본 커밋](https://github.com/Peterande/D-FINE/tree/c09540b2475cc6eff45b1e1322bbb28eea19bb26)의 학습 소스, 모델 설정, 라이선스가 들어 있습니다. `d-fine/train.py`는 변환된 COCO 데이터에서 클래스 수와 train·val 경로를 읽고, 기본적으로 [공식 COCO 체크포인트](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_n_coco.pth)인 `d-fine/weights/dfine_n_coco.pth`로 파인튜닝합니다.
 
-기존 Python 3.12 / PyTorch 2.8 환경에서 학습 패키지를 준비하고, 저장소 루트에서 먼저 1 epoch를 실행합니다. `/mnt/training-wheels`는 학습 패키지를 담은 로컬 wheel 폴더입니다.
+기존 Python 3.12 / PyTorch 2.8 환경에서 학습 패키지를 준비하고, 저장소 루트에서 먼저 1 epoch를 실행합니다. 학습 requirements는 PyTorch `2.8.0`과 torchvision `0.23.0`의 릴리스 버전을 지정하므로, `+cu129`가 붙은 빌드와 이 문자열이 없는 배포판 모두 설치된 패키지를 재사용할 수 있습니다. GPU 학습에는 서로 호환되는 CUDA 빌드가 필요합니다. `/mnt/training-wheels`는 학습 패키지를 담은 로컬 wheel 폴더입니다.
 
 ```bash
 python -m pip install --no-index --find-links /mnt/training-wheels -r d-fine/requirements-train.txt

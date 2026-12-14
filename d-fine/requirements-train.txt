@@ -1,8 +1,8 @@
-# D-FINE upstream training dependencies for the repository's PyTorch environment.
-# The constraints keep the installed CUDA 12.9 PyTorch and torchvision pair.
--c requirements.txt
-torch
-torchvision
+# Match the installed PyTorch release without requiring a specific wheel build tag.
+torch==2.8.0
+torchvision==0.23.0
+numpy>=1.26,<3
+Pillow>=10.4,<13
 # The upstream dataset hands the evaluator a pycocotools COCO object.
 faster-coco-eval==1.6.6
 pycocotools>=2.0.7,<3
@@ -10,7 +10,7 @@ PyYAML>=6,<7
 tensorboard>=2,<3
 scipy>=1.12,<2
 calflops==0.3.2
-transformers
+transformers==4.57.3
 loguru>=0.7,<1
 # Used by the upstream training validator.
 matplotlib>=3.8,<4
