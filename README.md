@@ -47,7 +47,7 @@ DETECTION_WHEELHOUSE=/mnt/wheels bash setup.sh
 
 네 모델 모두 각 모델 폴더의 `weights/`에 있는 ONNX를 기본값으로 사용합니다. 각 폴더에 Apache-2.0 라이선스를 동봉했습니다.
 
-ONNX 파일에 추론 연산 그래프와 학습된 파라미터가 들어 있습니다. `infer.py`와 `detection_common.py`는 이미지 전처리, ONNX Runtime 실행, 검출 결과 후처리를 담당합니다. DETR, RT-DETR, D-FINE을 로컬 Hugging Face 모델 폴더로 실행할 때의 PyTorch 모델 구현은 `transformers` 패키지에 있습니다. 학습 구현과 설정은 아래 원본 학습 프로젝트에 있습니다.
+ONNX 파일에 추론 연산 그래프와 학습된 파라미터가 들어 있습니다. `infer.py`와 `detection_common.py`는 이미지 전처리, ONNX Runtime 실행, 검출 결과 후처리를 담당합니다. DETR, RT-DETR, D-FINE을 로컬 Hugging Face 모델 폴더로 실행할 때의 PyTorch 모델 구현은 `transformers` 패키지에 있습니다. D-FINE Nano의 학습 구현과 설정은 `d-fine/upstream/`에 있습니다.
 
 | 모델 | 저장소의 파일 | 출처 |
 | --- | --- | --- |
@@ -84,16 +84,23 @@ Pillow가 설치된 환경에서 실행합니다. 클래스 번호 뒤에 정규
 
 기본 클래스 이름은 원본 YOLO ID를 사용한 `class_0` 형식입니다. COCO 카테고리 ID는 모든 분할에 걸쳐 0부터 연속으로 부여합니다. 원래 클래스 순서와 이름을 지정하려면 `--class-names /data/classes.txt`를 추가합니다. 파일의 첫 줄이 ID 0입니다. 빈 라벨과 라벨 파일이 없는 이미지는 배경 샘플로 처리하며, 누락 파일 수는 분할별로 출력합니다.
 
-### 학습 프로젝트 설정
+### D-FINE Nano 학습
 
-아래 명령은 각 모델의 원본 학습 소스 루트에서 실행합니다. `N`은 변환기가 출력한 클래스 수입니다. 예를 들어 데이터에 클래스 `0`만 있으면 `N`은 `1`입니다. 변환 데이터, 원본 학습 소스와 학습 의존성, 학습 초기화용 PyTorch 체크포인트 또는 백본을 폐쇄망에 준비합니다. 이 저장소에 동봉된 ONNX는 추론용입니다.
+`d-fine/upstream/`에는 [D-FINE 원본 커밋](https://github.com/Peterande/D-FINE/tree/c09540b2475cc6eff45b1e1322bbb28eea19bb26)의 학습 소스, 모델 설정, 라이선스가 들어 있습니다. `d-fine/train.py`는 변환된 COCO 데이터에서 클래스 수와 train·val 경로를 읽고, 기본적으로 [공식 COCO 체크포인트](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_n_coco.pth)인 `d-fine/weights/dfine_n_coco.pth`로 파인튜닝합니다.
 
-D-FINE 원본 학습 소스를 반입했다면, 기존 Python 3.12 / PyTorch 2.8 환경에 `d-fine/requirements-train.txt`를 설치합니다. 이 파일은 추론 때와 같은 PyTorch·torchvision 버전을 사용하며 COCO 데이터 로딩·평가, YAML 설정, 학습 로깅 등에 필요한 의존성을 선언합니다. YOLOX, DETR, RT-DETR 원본 학습은 아래 원본 프로젝트의 설치 지침을 따릅니다. [확인한 D-FINE 소스 버전](https://github.com/Peterande/D-FINE/tree/c09540b2475cc6eff45b1e1322bbb28eea19bb26)
+기존 Python 3.12 / PyTorch 2.8 환경에서 학습 패키지를 준비하고, 저장소 루트에서 먼저 1 epoch를 실행합니다. `/mnt/training-wheels`는 학습 패키지를 담은 로컬 wheel 폴더입니다.
 
 ```bash
 python -m pip install --no-index --find-links /mnt/training-wheels -r d-fine/requirements-train.txt
-python -m pip check
+CUDA_VISIBLE_DEVICES=0 python d-fine/train.py --data /data/COCO \
+  --output-dir /runs/dfine-smoke --epochs 1 --batch-size 2 --use-amp
 ```
+
+`/runs/dfine-smoke/last.pth`가 생성되고 검증 지표가 출력되면, 새 출력 폴더를 지정하고 `--epochs 1`을 빼서 기본 일정으로 학습합니다. 기존 학습을 이어가려면 `--resume /runs/dfine-smoke/last.pth`를 지정합니다. CPU에서 확인할 때는 `--device cpu`를 사용하고 `--use-amp`를 생략합니다.
+
+### YOLOX, DETR, RT-DETR 학습
+
+아래 명령은 각 모델의 원본 학습 소스 루트에서 실행합니다. `N`은 변환기가 출력한 클래스 수입니다. 예를 들어 데이터에 클래스 `0`만 있으면 `N`은 `1`입니다. 변환 데이터, 원본 학습 소스와 학습 의존성, 학습 초기화용 PyTorch 체크포인트 또는 백본을 폐쇄망에 준비합니다. 이 저장소에 동봉된 ONNX는 추론용입니다.
 
 YAML을 사용하는 모델은 학습 이미지에 `/data/COCO/train2017`, 학습 라벨에 `/data/COCO/annotations/instances_train2017.json`을 지정합니다. 검증은 각각 `val2017`, `instances_val2017.json`을 사용합니다.
 
@@ -102,6 +109,5 @@ YAML을 사용하는 모델은 학습 이미지에 `/data/COCO/train2017`, 학�
 | YOLOX-S | `python tools/train.py -n yolox-s -d 1 -b 8 data_dir /data/COCO num_classes N`를 원본 YOLOX에서 실행합니다. [원본 소스](https://github.com/Megvii-BaseDetection/YOLOX) |
 | DETR ResNet-50 | 원본 `models/detr.py`의 객체 검출 클래스 수를 `N`으로 설정하고 ImageNet ResNet-50 백본을 로컬 캐시에 준비합니다. `python main.py --coco_path /data/COCO --batch_size 2 --output_dir /runs/detr`로 실행합니다. [원본 소스](https://github.com/facebookresearch/detr) |
 | RT-DETR R18vd | `rtdetr_pytorch/`에서 `configs/dataset/coco_detection.yml`의 train·val 경로를 설정하고 `num_classes: N`, `remap_mscoco_category: False`를 지정합니다. `python tools/train.py -c configs/rtdetr/rtdetr_r18vd_6x_coco.yml`로 실행합니다. 원본 v1 학습 코드는 Python 3.11 이하와 torchvision 0.15 계열을 사용하는 별도 호환 환경이 필요합니다. [원본 소스](https://github.com/lyuwenyu/RT-DETR/tree/main/rtdetr_pytorch) |
-| D-FINE Nano | `configs/dataset/custom_detection.yml`에 train·val 경로, `num_classes: N`, `remap_mscoco_category: False`를 지정합니다. `torchrun --standalone --nproc_per_node=1 train.py -c configs/dfine/custom/dfine_hgnetv2_n_custom.yml --use-amp -u train_dataloader.total_batch_size=4 val_dataloader.total_batch_size=4`로 실행합니다. [원본 소스](https://github.com/Peterande/D-FINE) |
 
 학습에는 train과 val을 지정하고, 최종 평가에는 `test2017/`과 `instances_test2017.json`을 사용합니다.
