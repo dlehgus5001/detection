@@ -12,12 +12,10 @@ Python 3.12와 PyTorch `2.8.0+cu129`를 준비한 환경을 활성화한 뒤 저
 python -c 'import sys, torch; print(sys.version.split()[0], torch.__version__, torch.version.cuda, torch.cuda.is_available())'
 ```
 
-필요한 패키지를 로컬 wheel 폴더에서 설치하려면 아래처럼 실행합니다. 한 모델만 사용하는 경우 해당 모델의 `requirements.txt`만 지정합니다.
+루트의 `requirements.txt`는 네 모델의 추론 requirements를 불러옵니다. 한 모델만 사용하는 경우 해당 모델의 `requirements.txt`를 지정합니다. 같은 버전의 PyTorch와 torchvision이 설치되어 있으면 pip가 기존 패키지를 사용합니다. 기존 환경에서는 활성화한 Python에 아래처럼 설치하면 됩니다.
 
 ```bash
-python -m pip install --no-index --find-links /mnt/wheels \
-  -r yolox/requirements.txt -r detr/requirements.txt \
-  -r rt-detr/requirements.txt -r d-fine/requirements.txt
+python -m pip install --no-index --find-links /mnt/wheels -r requirements.txt
 python -m pip check
 ```
 
@@ -48,6 +46,8 @@ DETECTION_WHEELHOUSE=/mnt/wheels bash setup.sh
 ## 추론
 
 네 모델 모두 각 모델 폴더의 `weights/`에 있는 ONNX를 기본값으로 사용합니다. 각 폴더에 Apache-2.0 라이선스를 동봉했습니다.
+
+ONNX 파일에 추론 연산 그래프와 학습된 파라미터가 들어 있습니다. `infer.py`와 `detection_common.py`는 이미지 전처리, ONNX Runtime 실행, 검출 결과 후처리를 담당합니다. DETR, RT-DETR, D-FINE을 로컬 Hugging Face 모델 폴더로 실행할 때의 PyTorch 모델 구현은 `transformers` 패키지에 있습니다. 학습 구현과 설정은 아래 원본 학습 프로젝트에 있습니다.
 
 | 모델 | 저장소의 파일 | 출처 |
 | --- | --- | --- |
@@ -86,6 +86,13 @@ Pillow가 설치된 환경에서 실행합니다. 클래스 번호 뒤에 정규
 ### 학습 프로젝트 설정
 
 아래 명령은 각 모델의 원본 학습 소스 루트에서 실행합니다. `N`은 변환기가 출력한 클래스 수입니다. 예를 들어 데이터에 클래스 `0`만 있으면 `N`은 `1`입니다. 변환 데이터, 원본 학습 소스와 학습 의존성, 학습 초기화용 PyTorch 체크포인트 또는 백본을 폐쇄망에 준비합니다. 이 저장소에 동봉된 ONNX는 추론용입니다.
+
+D-FINE 원본 학습 소스를 반입했다면, 기존 Python 3.12 / PyTorch 2.8 환경에 `d-fine/requirements-train.txt`를 설치합니다. 이 파일은 추론 때와 같은 PyTorch·torchvision 버전을 사용하며 COCO 데이터 로딩·평가, YAML 설정, 학습 로깅 등에 필요한 의존성을 선언합니다. YOLOX, DETR, RT-DETR 원본 학습은 아래 원본 프로젝트의 설치 지침을 따릅니다. [확인한 D-FINE 소스 버전](https://github.com/Peterande/D-FINE/tree/c09540b2475cc6eff45b1e1322bbb28eea19bb26)
+
+```bash
+python -m pip install --no-index --find-links /mnt/training-wheels -r d-fine/requirements-train.txt
+python -m pip check
+```
 
 YAML을 사용하는 모델은 학습 이미지에 `/data/COCO/train2017`, 학습 라벨에 `/data/COCO/annotations/instances_train2017.json`을 지정합니다. 검증은 각각 `val2017`, `instances_val2017.json`을 사용합니다.
 

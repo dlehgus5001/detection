@@ -18,7 +18,7 @@ fi
 model=${1:-all}
 case "$model" in
   all)
-    requirements=(-r yolox/requirements.txt -r detr/requirements.txt -r rt-detr/requirements.txt -r d-fine/requirements.txt)
+    requirements=(-r requirements.txt)
     ;;
   yolox|detr|rt-detr|d-fine)
     requirements=(-r "$model/requirements.txt")
