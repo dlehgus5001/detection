@@ -82,6 +82,12 @@ python convert_yolo_to_coco.py --input /data/my-yolo --output /data/COCO
 
 Pillow가 설치된 환경에서 실행합니다. 클래스 번호 뒤에 정규화된 꼭짓점 쌍이 있으면 꼭짓점을 감싸는 박스로 변환합니다. 표준 YOLO 박스 행 `class cx cy width height`도 읽습니다. 결과는 `train2017/`, `val2017/`, `test2017/`와 `annotations/instances_{train,val,test}2017.json`입니다. 이미지는 새 출력 폴더에 복사됩니다.
 
+같은 원본 사진을 학습에 사용하려면 `--link-images`를 추가합니다. 이 모드에서는 분할별 사진 폴더를 가리키는 심볼릭 링크 세 개와 COCO 라벨 JSON을 생성합니다. 학습 환경에서 원본 사진 경로를 계속 읽을 수 있어야 합니다.
+
+```bash
+python convert_yolo_to_coco.py --input /data/my-yolo --output /data/COCO-linked --link-images
+```
+
 기본 클래스 이름은 원본 YOLO ID를 사용한 `class_0` 형식입니다. COCO 카테고리 ID는 모든 분할에 걸쳐 0부터 연속으로 부여합니다. 원래 클래스 순서와 이름을 지정하려면 `--class-names /data/classes.txt`를 추가합니다. 파일의 첫 줄이 ID 0입니다. 빈 라벨과 라벨 파일이 없는 이미지는 배경 샘플로 처리하며, 누락 파일 수는 분할별로 출력합니다.
 
 ### D-FINE Nano 학습

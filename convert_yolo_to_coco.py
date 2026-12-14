@@ -46,7 +46,7 @@ def read_boxes(label_path, width, height):
         yield class_id, [left, top, right - left, bottom - top]
 
 
-def convert_split(source, split, output_images):
+def convert_split(source, split, output_images, *, link_images=False):
     source_images = source / "images" / split
     source_labels = source / "labels" / split
     for directory in (source_images, source_labels):
@@ -69,7 +69,10 @@ def convert_split(source, split, output_images):
 
     images, annotations = [], []
     missing_labels = 0
-    output_images.mkdir()
+    if link_images:
+        output_images.symlink_to(source_images, target_is_directory=True)
+    else:
+        output_images.mkdir()
     for image_id, relative_path in enumerate(image_paths, 1):
         source_image = source_images / relative_path
         with Image.open(source_image) as image:
@@ -86,16 +89,17 @@ def convert_split(source, split, output_images):
                 })
         else:
             missing_labels += 1
-        target_image = output_images / relative_path
-        target_image.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source_image, target_image)
+        if not link_images:
+            target_image = output_images / relative_path
+            target_image.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source_image, target_image)
 
     if split == "train" and not annotations:
         raise ValueError("The training split has no annotated objects")
     return images, annotations, missing_labels
 
 
-def convert_dataset(source, destination, class_names):
+def convert_dataset(source, destination, class_names, *, link_images=False):
     source = source.resolve()
     destination = destination.resolve()
     if destination.exists():
@@ -108,7 +112,8 @@ def convert_dataset(source, destination, class_names):
         annotations_dir = output / "annotations"
         annotations_dir.mkdir(parents=True)
         converted = {
-            split: convert_split(source, split, output / folder) for split, folder in SPLITS.items()
+            split: convert_split(source, split, output / folder, link_images=link_images)
+            for split, folder in SPLITS.items()
         }
         observed = {
             annotation["category_id"]
@@ -157,9 +162,10 @@ def main():
     parser.add_argument("--input", required=True, type=Path, help="YOLO dataset root")
     parser.add_argument("--output", required=True, type=Path, help="New COCO dataset directory")
     parser.add_argument("--class-names", type=Path, help="Optional UTF-8 file with one name per YOLO class ID")
+    parser.add_argument("--link-images", action="store_true", help="Reference the source image folders with symlinks")
     args = parser.parse_args()
     try:
-        convert_dataset(args.input, args.output, args.class_names)
+        convert_dataset(args.input, args.output, args.class_names, link_images=args.link_images)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"Conversion failed: {exc}\n")
 
