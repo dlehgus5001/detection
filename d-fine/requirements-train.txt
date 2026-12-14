@@ -1,7 +1,4 @@
-# Match the installed PyTorch release without requiring a specific wheel build tag.
-torch==2.8.0
-torchvision==0.23.0
-numpy>=1.26,<3
+# D-FINE add-ons. Install with install_training_deps.py to keep the existing runtime.
 Pillow>=10.4,<13
 # The upstream dataset hands the evaluator a pycocotools COCO object.
 faster-coco-eval==1.6.6
