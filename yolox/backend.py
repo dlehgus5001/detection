@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parent
 
 
 class ResNetBackbone(nn.Module):
-    def __init__(self, pretrained):
+    def __init__(self, weights):
         super().__init__()
         self.encoder = resnet50(weights=None)
         self.encoder.fc = nn.Identity()
-        if pretrained:
-            backbone_weights(self.encoder, ROOT.parent / "weights/resnet50-imagenet.pth")
+        if weights is not None:
+            backbone_weights(self.encoder, weights)
         self.projections = nn.ModuleList(nn.Conv2d(channels, channels // 4, 1) for channels in (512, 1024, 2048))
 
     def forward(self, images):
@@ -88,14 +88,14 @@ class YOLOXDetector:
         return results
 
 
-def build(num_classes, size, device, *, weights=None, config=None):
+def build(num_classes, size, device, *, weights=None, config=None, backbone_path=None):
     sys.path.insert(0, str(ROOT / "upstream"))
     from yolox.models import YOLOPAFPN, YOLOX, YOLOXHead
 
     imagenet = config["imagenet"] if config is not None else weights is None
     neck = YOLOPAFPN(depth=0.33, width=0.5)
     if imagenet:
-        neck.backbone = ResNetBackbone(pretrained=config is None)
+        neck.backbone = ResNetBackbone(backbone_path)
     head = YOLOXHead(num_classes, width=0.5)
     model = YOLOX(neck, head)
     for module in model.modules():

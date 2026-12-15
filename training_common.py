@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import math
 import os
 import random
 import tempfile
@@ -17,6 +16,7 @@ from torchvision.ops import box_convert
 
 from convert_yolo_to_coco import load_yolo_dataset
 from detection_common import select_device
+from training_config import parse_training_args
 
 
 class DetectionDataset(Dataset):
@@ -159,26 +159,13 @@ def train(architecture, build):
     parser.add_argument("--clip-labels", action="store_true", help="Clip YOLO boxes at image boundaries")
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
-    parser.add_argument("--epochs", type=int, default=72, help="Total epochs, including resumed epochs")
-    parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--size", type=int, help="Square training input size (default: 512, or the resume checkpoint size)")
-    parser.add_argument("--lr", type=float, default=0.0002)
-    parser.add_argument("--weight-decay", type=float, default=0.05)
-    parser.add_argument("--workers", type=int, default=2)
-    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--use-amp", action="store_true")
     checkpoint_args = parser.add_mutually_exclusive_group()
     checkpoint_args.add_argument("--weights", type=Path, help="Local detector initialization checkpoint")
     checkpoint_args.add_argument("--resume", type=Path, help="Continue from last.pth")
-    args = parser.parse_args()
+    args = parse_training_args(parser, architecture, min_size=128)
     if args.clip_labels and args.data_format != "yolo":
         parser.error("--clip-labels requires --data-format yolo")
-    if args.size is not None and (args.size < 128 or args.size % 32):
-        parser.error("--size must be a multiple of 32 and at least 128")
-    if args.batch_size < 1 or args.epochs < 1 or args.workers < 0:
-        parser.error("--batch-size and --epochs must be positive and --workers must be nonnegative")
-    if not math.isfinite(args.lr) or not math.isfinite(args.weight_decay) or args.lr <= 0 or args.weight_decay < 0:
-        parser.error("--lr must be positive and --weight-decay must be nonnegative")
     if args.output_dir.exists() and not args.output_dir.is_dir():
         parser.error(f"Output path is not a directory: {args.output_dir}")
     if not args.resume and args.output_dir.is_dir() and any(args.output_dir.iterdir()):
@@ -197,11 +184,11 @@ def train(architecture, build):
                 raise ValueError("--resume checkpoint architecture or classes differ from this run")
             if args.epochs <= checkpoint["epoch"]:
                 raise ValueError("--epochs must exceed the epoch in --resume")
-        size = checkpoint["size"] if checkpoint else (args.size or 512)
+        size = checkpoint["size"] if checkpoint else args.size
         if args.size is not None and args.size != size:
             raise ValueError(f"--resume requires the original training size ({size})")
         config = checkpoint["config"] if checkpoint else None
-        adapter = build(len(classes), size, device, weights=args.weights, config=config)
+        adapter = build(len(classes), size, device, weights=args.weights, config=config, backbone_path=args.backbone)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
         parser.error(str(exc))
 
@@ -230,7 +217,7 @@ def train(architecture, build):
     args.output_dir.mkdir(parents=True, exist_ok=True)
     print(
         f"{architecture}: {len(datasets['train'])} train, {len(datasets['val'])} val, {len(classes)} classes, "
-        f"size={size}, batch={args.batch_size}, AdamW lr={optimizer.param_groups[0]['lr']}, "
+        f"size={size}, batch={args.batch_size}, {args.optimizer} lr={optimizer.param_groups[0]['lr']}, "
         f"weight_decay={optimizer.param_groups[0]['weight_decay']}",
         flush=True,
     )

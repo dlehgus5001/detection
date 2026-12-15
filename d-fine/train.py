@@ -2,12 +2,14 @@
 
 import argparse
 import json
-import math
 import os
 import sys
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from training_config import parse_training_args
 
 
 def read_split(root, split):
@@ -41,27 +43,12 @@ def main():
     parser.add_argument("--clip-labels", action="store_true", help="Clip normalized YOLO annotations at image boundaries")
     parser.add_argument("--output-dir", required=True, type=Path, help="Training checkpoint directory")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
-    parser.add_argument("--epochs", type=int, default=72, help="Total epochs, including resumed epochs")
-    parser.add_argument("--batch-size", type=int, default=32, help="Training and validation batch size")
-    parser.add_argument("--size", type=int, help="Square training input size (default: 512, or the resume checkpoint size)")
-    parser.add_argument("--lr", type=float, default=0.0002)
-    parser.add_argument("--weight-decay", type=float, default=0.05)
-    parser.add_argument("--workers", type=int, default=2, help="Data loader workers per split")
-    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--use-amp", action="store_true", help="Enable upstream mixed precision training")
     checkpoint_args = parser.add_mutually_exclusive_group()
     checkpoint_args.add_argument("--weights", type=Path, help="Local detector checkpoint in place of the ImageNet backbone")
     checkpoint_args.add_argument("--resume", type=Path, help="Continue from a training checkpoint")
-    args = parser.parse_args()
+    args = parse_training_args(parser, "d-fine", min_size=256)
 
-    if args.batch_size < 1 or args.workers < 0:
-        parser.error("--batch-size must be positive and --workers must be nonnegative")
-    if args.epochs < 1:
-        parser.error("--epochs must be positive")
-    if args.size is not None and (args.size < 256 or args.size % 32):
-        parser.error("--size must be a multiple of 32 and at least 256")
-    if not math.isfinite(args.lr) or not math.isfinite(args.weight_decay) or args.lr <= 0 or args.weight_decay < 0:
-        parser.error("--lr must be positive and --weight-decay must be nonnegative")
     if args.clip_labels and args.data_format != "yolo":
         parser.error("--clip-labels requires --data-format yolo")
 
@@ -69,15 +56,13 @@ def main():
     upstream = model_dir / "upstream"
     config = upstream / "configs/dfine/custom/dfine_hgnetv2_n_custom.yml"
     checkpoint = args.resume or args.weights
-    backbone = model_dir / "weights/PPHGNetV2_B0_stage1.pth"
-    if not (checkpoint or backbone).is_file():
-        parser.error(f"Missing PyTorch checkpoint: {checkpoint or backbone}")
+    if checkpoint is not None and not checkpoint.is_file():
+        parser.error(f"Missing PyTorch checkpoint: {checkpoint}")
 
     dataset = args.data.resolve()
     documents = None
     try:
         if args.data_format == "yolo":
-            sys.path.insert(0, str(model_dir.parent))
             from convert_yolo_to_coco import load_yolo_dataset
 
             documents, _ = load_yolo_dataset(dataset, ("train", "val"), clip_labels=args.clip_labels)
@@ -106,7 +91,7 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA is unavailable in the active PyTorch environment")
 
-    size = args.size or 512
+    size = args.size
     if args.resume:
         from backend import checkpoint_state, checkpoint_size
 
@@ -133,6 +118,7 @@ def main():
         "remap_mscoco_category=False",
         f"eval_spatial_size=[{size}, {size}]",
         f"epochs={args.epochs}",
+        f"optimizer.type={args.optimizer}",
         f"optimizer.lr={args.lr}",
         f"optimizer.weight_decay={args.weight_decay}",
         "lr_warmup_scheduler.warmup_duration=0",
@@ -168,7 +154,7 @@ def main():
         "--device", args.device, "--seed", str(args.seed), "--output-dir", str(output),
     ]
     if checkpoint is None:
-        overrides.append(f"HGNetv2.pretrained_path={json.dumps(str(backbone))}")
+        overrides.append(f"HGNetv2.pretrained_path={json.dumps(str(args.backbone))}")
     else:
         command.extend(["-r" if args.resume is not None else "-t", str(checkpoint.resolve())])
     if args.use_amp and args.device == "cuda":

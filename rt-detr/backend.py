@@ -30,7 +30,7 @@ class RTDETR:
         return [{key: tensor[row["scores"] >= threshold] for key, tensor in row.items()} for row in output]
 
 
-def build(num_classes, size, device, *, weights=None, config=None):
+def build(num_classes, size, device, *, weights=None, config=None, backbone_path=None):
     sys.path.insert(0, str(ROOT / "upstream"))
     from src.core import YAMLConfig
 
@@ -49,5 +49,5 @@ def build(num_classes, size, device, *, weights=None, config=None):
         state = checkpoint["ema"]["module"] if "ema" in checkpoint else checkpoint["model"]
         load_detector_weights(adapter.model, state, ("score_head", "denoising_class_embed"))
     elif config is None:
-        backbone_weights(adapter.model.backbone, ROOT / "weights/resnet18vd-imagenet.pth")
+        backbone_weights(adapter.model.backbone, backbone_path)
     return adapter

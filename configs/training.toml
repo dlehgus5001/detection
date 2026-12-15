@@ -1,0 +1,18 @@
+[training]
+epochs = 72
+batch_size = 32
+size = 512
+workers = 2
+seed = 42
+
+[optimizer]
+name = "AdamW"
+lr = 0.0002
+weight_decay = 0.05
+
+# Relative paths are resolved from the repository root.
+[backbones]
+d-fine = "d-fine/weights/PPHGNetV2_B0_stage1.pth"
+rt-detr = "rt-detr/weights/resnet18vd-imagenet.pth"
+yolox = "weights/resnet50-imagenet.pth"
+detr = "weights/resnet50-imagenet.pth"

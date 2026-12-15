@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import torch
 from transformers import DetrConfig, DetrForObjectDetection, DetrImageProcessor
 
@@ -25,7 +23,7 @@ class DETR:
         return self.processor.post_process_object_detection(output, threshold=threshold, target_sizes=sizes)
 
 
-def build(num_classes, size, device, *, weights=None, config=None):
+def build(num_classes, size, device, *, weights=None, config=None, backbone_path=None):
     if config is not None:
         model = DetrForObjectDetection(DetrConfig.from_dict(config))
     elif weights is not None:
@@ -39,8 +37,5 @@ def build(num_classes, size, device, *, weights=None, config=None):
         model = DetrForObjectDetection(DetrConfig(
             backbone="resnet50", use_timm_backbone=True, use_pretrained_backbone=False, num_labels=num_classes,
         ))
-        backbone_weights(
-            model.model.backbone.conv_encoder.model,
-            Path(__file__).resolve().parents[1] / "weights/resnet50-imagenet.pth",
-        )
+        backbone_weights(model.model.backbone.conv_encoder.model, backbone_path)
     return DETR(model, size, device)

@@ -103,7 +103,16 @@ done
 
 NumPy 1.26 환경에서는 NumPy 1.26과 호환되는 OpenCV wheel을 사용합니다. Linux x86-64·Python 3.12 환경에서 `opencv-python-headless==4.11.0.86`으로 설치와 YOLOX 학습을 확인했습니다.
 
-기본 학습 조건은 네 모델 모두 **72 epoch, 배치 32, AdamW, 학습률 0.0002, weight decay 0.05, 입력 512×512**입니다. 모델별 사전학습 백본 파일은 저장소에 포함됩니다. 학습·추론 명령에서 네트워크 다운로드 없이 로드합니다.
+네 모델이 공통으로 읽는 [`configs/training.toml`](configs/training.toml)에 **72 epoch, 배치 32, AdamW, 학습률 0.0002, weight decay 0.05, 입력 512×512**와 모델별 ImageNet 백본 경로가 들어 있습니다. 백본 경로는 저장소 루트 기준 상대 경로나 절대 경로로 지정합니다. 기본 백본 가중치는 저장소에 포함되며 학습 중 로컬에서 읽습니다.
+
+별도 실험 설정은 원하는 항목만 TOML 파일에 적고 `--config /path/to/experiment.toml`로 선택합니다. 예를 들어 배치 크기만 조정하려면 아래처럼 작성합니다.
+
+```toml
+[training]
+batch_size = 8
+```
+
+새 학습에서 CLI에 `--batch-size 4`를 명시하면 파일의 배치 크기보다 우선합니다. `--config`를 생략하면 공통 설정으로 기존 명령을 그대로 실행할 수 있습니다.
 
 | 모델 | 기본 학습 백본 | 소스 |
 | --- | --- | --- |
