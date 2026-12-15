@@ -7,6 +7,7 @@ import random
 import tempfile
 from collections import defaultdict
 from pathlib import Path
+from time import monotonic
 
 import numpy as np
 import torch
@@ -176,8 +177,11 @@ def train(architecture, build):
     random.seed(args.seed)
     np.random.seed(args.seed)
     try:
+        print(f"{architecture}: reading {args.data_format.upper()} dataset at {args.data}", flush=True)
         datasets, val_document, category_names = prepare_datasets(args)
         classes = list(category_names.items())
+        initialization = args.resume or args.weights or args.backbone
+        print(f"{architecture}: initializing model on {device} from {initialization}", flush=True)
         checkpoint = load_checkpoint(args.resume) if args.resume else None
         if checkpoint is not None:
             if checkpoint.get("architecture") != architecture or checkpoint["classes"] != classes:
@@ -222,10 +226,15 @@ def train(architecture, build):
         flush=True,
     )
 
+    train_batches, val_batches = loaders["train"], loaders["val"]
+    total_batches = len(train_batches)
     for epoch in range(start_epoch, args.epochs + 1):
+        epoch_label = f"{architecture} epoch {epoch}/{args.epochs}"
+        print(f"{epoch_label}: training ({total_batches} batches)", flush=True)
         adapter.model.train()
         loss_sum = 0.0
-        for images, targets in loaders["train"]:
+        start_time = monotonic()
+        for batch, (images, targets) in enumerate(train_batches, start=1):
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(device_type=device, enabled=amp):
                 loss = adapter.loss(images, targets)
@@ -236,9 +245,18 @@ def train(architecture, build):
             torch.nn.utils.clip_grad_norm_(adapter.model.parameters(), max_norm=1.0)
             scaler.step(optimizer)
             scaler.update()
-            loss_sum += loss.item()
-        metrics = evaluate(adapter, loaders["val"], coco, list(category_names))
-        metrics.update(epoch=epoch, loss=loss_sum / len(loaders["train"]))
+            batch_loss = loss.item()
+            loss_sum += batch_loss
+            if batch == 1 or batch % 10 == 0 or batch == total_batches:
+                print(
+                    f"{epoch_label} batch {batch}/{total_batches} "
+                    f"loss={batch_loss:.4f} avg_loss={loss_sum / batch:.4f} "
+                    f"elapsed={monotonic() - start_time:.1f}s",
+                    flush=True,
+                )
+        print(f"{epoch_label}: validating ({len(val_batches)} batches)", flush=True)
+        metrics = evaluate(adapter, val_batches, coco, list(category_names))
+        metrics.update(epoch=epoch, loss=loss_sum / total_batches)
         print(json.dumps(metrics), flush=True)
         state = {
             "architecture": architecture, "size": size, "classes": classes, "config": adapter.config,

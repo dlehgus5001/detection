@@ -137,6 +137,8 @@ done
 
 한 모델만 실행하려면 `model=d-fine`처럼 폴더 이름을 설정하고 반복문의 학습 명령 하나를 실행합니다. 짧게 점검하려면 별도 출력 폴더를 지정하고 `--epochs 1 --batch-size 2`를 추가합니다. CPU 실행은 `--device cpu`를 사용합니다. 기존 학습을 이어갈 때는 `--resume "$RUNS/$model/last.pth"`와 실행할 총 epoch 수를 지정합니다. 체크포인트의 optimizer 상태와 입력 크기를 이어받습니다.
 
+YOLOX, RT-DETR, DETR은 데이터 읽기와 모델 초기화를 먼저 출력합니다. 각 epoch의 첫 배치, 10배치마다, 마지막 배치에서 진행률과 loss를 표시하고 검증 시작 시점을 출력합니다.
+
 ### 학습한 가중치로 추론
 
 각 폴더의 `last.pth`를 해당 모델의 `infer.py`에 지정합니다. 출력 JSON의 `box`는 원본 영상의 픽셀 좌표 `[xmin, ymin, xmax, ymax]`입니다. `label_id`는 모델 내부 연속 인덱스이며 `label`은 원본 클래스에 대응하는 이름입니다. 예를 들어 YOLO ID 2의 이름은 `class_2`입니다.
