@@ -1,4 +1,4 @@
-"""Read the training settings shared by the four detector launchers."""
+"""Read the training settings shared by the detector launchers."""
 
 import math
 import tomllib
@@ -73,16 +73,10 @@ def parse_training_args(parser, architecture, *, min_size):
         parser.error("The supported optimizer is AdamW")
     args.backbone = None
     if args.resume is None and args.weights is None:
-        backbones = settings["backbones"]
-        section = "backbones" if architecture in backbones else "detector_weights"
-        path = settings[section][architecture]
+        path = settings["backbones"][architecture]
         if not isinstance(path, str) or not path:
-            parser.error(f"[{section}].{architecture} must be a local checkpoint path")
-        checkpoint = ROOT / path
-        if not checkpoint.is_file():
-            parser.error(f"Missing training initialization checkpoint: {checkpoint}")
-        if section == "backbones":
-            args.backbone = checkpoint
-        else:
-            args.weights = checkpoint
+            parser.error(f"[backbones].{architecture} must be a local checkpoint path")
+        args.backbone = ROOT / path
+        if not args.backbone.is_file():
+            parser.error(f"Missing ImageNet backbone: {args.backbone}")
     return args

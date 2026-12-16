@@ -105,7 +105,7 @@ done
 
 NumPy 1.26 환경에서는 NumPy 1.26과 호환되는 OpenCV wheel을 사용합니다. Linux x86-64·Python 3.12 환경에서 `opencv-python-headless==4.11.0.86`으로 설치와 YOLOX 학습을 확인했습니다.
 
-공통으로 읽는 [`configs/training.toml`](configs/training.toml)에 **72 epoch, 배치 32, AdamW, 학습률 0.0002, weight decay 0.05, 입력 512×512**와 모델별 초기 가중치 경로가 들어 있습니다. 경로는 저장소 루트 기준 상대 경로나 절대 경로로 지정합니다. 기본 가중치는 저장소에 포함되며 학습 중 로컬에서 읽습니다.
+공통으로 읽는 [`configs/training.toml`](configs/training.toml)에 **72 epoch, 배치 32, AdamW, 학습률 0.0002, weight decay 0.05, 입력 512×512**와 모델별 ImageNet 백본 경로가 들어 있습니다. 경로는 저장소 루트 기준 상대 경로나 절대 경로로 지정합니다. 학습은 로컬 가중치를 읽습니다.
 
 별도 실험 설정은 원하는 항목만 TOML 파일에 적고 `--config /path/to/experiment.toml`로 선택합니다. 예를 들어 배치 크기만 조정하려면 아래처럼 작성합니다.
 
@@ -122,11 +122,11 @@ batch_size = 8
 | RT-DETR R18vd | `rt-detr/weights/resnet18vd-imagenet.pth` | [RT-DETR 모델 코드](https://github.com/lyuwenyu/RT-DETR/tree/0e359ab8821311d31108c3956111bf261a556056/rtdetr_pytorch), [PaddleResNet18-vd](https://github.com/lyuwenyu/storage/releases/download/v0.1/ResNet18_vd_pretrained_from_paddle.pth) |
 | YOLOX | `weights/resnet50-imagenet.pth` | [YOLOX PAFPN, 디코딩 및 학습 손실](https://github.com/Megvii-BaseDetection/YOLOX/tree/6ddff4824372906469a7fae2dc3206c7aa4bbaee), [torchvision ImageNet-1K ResNet50 V1](https://download.pytorch.org/models/resnet50-0676ba61.pth) |
 | DETR ResNet-50 | `weights/resnet50-imagenet.pth` | [Transformers DETR](https://huggingface.co/docs/transformers/v4.57.3/model_doc/detr), [torchvision ImageNet-1K ResNet50 V1](https://download.pytorch.org/models/resnet50-0676ba61.pth) |
-| RTMDet-S | `rtmdet/weights/rtmdet_s_coco.pth` | [MMDetection v3.3.0 RTMDet-S](https://github.com/open-mmlab/mmdetection/blob/v3.3.0/configs/rtmdet/rtmdet_s_8xb32-300e_coco.py) |
+| RTMDet-S | `rtmdet/weights/cspnext-s_imagenet_600e-ea671761.pth` | [공식 CSPNeXt-S ImageNet 체크포인트](https://download.openmmlab.com/mmdetection/v3.0/rtmdet/cspnext_rsb_pretrain/cspnext-s_imagenet_600e-ea671761.pth) |
 
 YOLOX 기본 학습은 ImageNet ResNet-50 백본과 YOLOX-S의 PAFPN 및 검출 헤드를 사용합니다. 공식 YOLOX-S CSPDarknet으로 파인튜닝하려면 `--weights yolox/weights/yolox_s_coco.pth`를 지정합니다. RT-DETR과 D-FINE도 각 폴더에 포함된 `rtdetr_r18vd_coco.pth`와 `dfine_n_coco.pth`를 `--weights`로 지정할 수 있습니다. DETR의 `--weights`는 로컬 Hugging Face DETR 모델 폴더를 받습니다.
 
-RTMDet-S는 기본으로 COCO 가중치에서 파인튜닝합니다. PyTorch와 torchvision으로 모델, 박스 매칭, loss, NMS를 실행합니다. 학습 의존성은 `rtmdet/requirements-train.txt`로 설치합니다.
+RTMDet-S 기본 학습은 CSPNeXt-S 백본을 ImageNet 가중치로 초기화하고 neck과 검출 헤드를 새로 학습합니다. ImageNet 파일이 없는 환경에서는 표의 공식 체크포인트를 받아 지정된 경로에 넣습니다. COCO 파인튜닝을 선택하려면 `--weights rtmdet/weights/rtmdet_s_coco.pth`를 명시합니다. 해당 옵션을 사용한 학습을 `--resume`으로 이어갈 경우에도 기존 초기화 결과를 유지합니다. 학습 의존성은 `rtmdet/requirements-train.txt`로 설치합니다.
 
 `--data-format yolo`는 원본 `images/{train,val}/`와 `labels/{train,val}/`를 읽습니다. 정규화된 다각형 라벨은 꼭짓점을 감싸는 수평 박스로 메모리에서 계산합니다. `--clip-labels`는 `1.00072`처럼 경계를 넘는 좌표를 원본 라벨을 수정하지 않고 이미지 범위로 제한합니다. 원본 이미지를 가리키는 경로를 사용하며 변환용 데이터셋이나 COCO 라벨 JSON이 필요하지 않습니다. 이미 COCO 데이터셋이 있으면 `--data-format coco`와 `train2017/`, `val2017/`, `annotations/instances_{train,val}2017.json`이 들어 있는 루트를 사용합니다.
 

@@ -7,7 +7,7 @@ from torchvision.ops import batched_nms, box_convert
 
 from loss import detection_loss
 from model import RTMDetModel
-from training_common import backbone_weights, load_checkpoint, load_detector_weights
+from training_common import load_checkpoint, load_detector_weights
 
 
 MODEL_PATH = Path(__file__).resolve().parent / "weights/rtmdet_s_coco.pth"
@@ -91,5 +91,16 @@ def build(num_classes, size, device, *, weights=None, config=None, backbone_path
         state = checkpoint.get("model", checkpoint.get("state_dict", checkpoint))
         load_detector_weights(model, state, (".rtm_cls.",))
     elif config is None:
-        backbone_weights(model.backbone, backbone_path)
+        checkpoint = load_checkpoint(backbone_path)
+        state = checkpoint.get("state_dict", checkpoint.get("model", checkpoint))
+        if any(key.startswith(("neck.", "bbox_head.")) for key in state):
+            raise ValueError(
+                "The backbone path expects CSPNeXt-S ImageNet weights. "
+                "Use --weights for RTMDet detector checkpoints."
+            )
+        backbone_state = {
+            key.removeprefix("backbone."): tensor for key, tensor in state.items()
+            if key.startswith("backbone.")
+        }
+        model.backbone.load_state_dict(backbone_state or state, strict=True)
     return RTMDet(model, size, device)
