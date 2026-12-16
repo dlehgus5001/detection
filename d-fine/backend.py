@@ -26,7 +26,25 @@ def checkpoint_size(state):
     return side * 32
 
 
-def infer(path, image, device, threshold, threads=None):
+class DFineDetector:
+    def __init__(self, model, postprocessor, size, device):
+        self.model = model
+        self.postprocessor = postprocessor
+        self.size = size
+        self.device = device
+
+    def predict(self, images, threshold):
+        batch = resize_batch(images, self.size, self.device)
+        sizes = torch.tensor([image.size for image in images], device=self.device)
+        detections = self.postprocessor(self.model(batch), sizes)
+        results = []
+        for result in detections:
+            keep = result["scores"] >= threshold
+            results.append({key: value[keep] for key, value in result.items()})
+        return results
+
+
+def load_inference_adapter(path, device, threads=None):
     if threads is not None:
         torch.set_num_threads(threads)
     sys.path.insert(0, str(ROOT / "upstream"))
@@ -35,7 +53,10 @@ def infer(path, image, device, threshold, threads=None):
     checkpoint = load_checkpoint(path)
     state = checkpoint_state(checkpoint)
     size = checkpoint_size(state)
-    num_classes = state["decoder.dec_score_head.0.weight"].shape[0]
+    score_head = state.get("decoder.dec_score_head.0.weight")
+    if score_head is None:
+        raise ValueError(f"Expected a D-FINE Nano checkpoint: {path}")
+    num_classes = score_head.shape[0]
     config = YAMLConfig(
         str(ROOT / "upstream/configs/dfine/custom/dfine_hgnetv2_n_custom.yml"),
         num_classes=num_classes, remap_mscoco_category=False,
@@ -44,9 +65,12 @@ def infer(path, image, device, threshold, threads=None):
     model = config.model.to(device).eval()
     model.load_state_dict(state, strict=True)
     postprocessor = config.postprocessor.to(device).eval()
+    class_names = checkpoint.get("class_names") or [str(index) for index in range(num_classes)]
+    return DFineDetector(model, postprocessor, size, device), list(enumerate(class_names))
+
+
+def infer(path, image, device, threshold, threads=None):
+    detector, classes = load_inference_adapter(path, device, threads)
     with torch.inference_mode():
-        batch = resize_batch([image], size, device)
-        detections = postprocessor(model(batch), torch.tensor([image.size], device=device))[0]
-        keep = detections["scores"] >= threshold
-        detections = {key: value[keep] for key, value in detections.items()}
-    return detection_records(detections, dict(enumerate(checkpoint.get("class_names", []))))
+        detections = detector.predict([image], threshold)[0]
+    return detection_records(detections, dict(classes))

@@ -158,16 +158,21 @@ for model in d-fine rt-detr yolox detr rtmdet; do
 done
 ```
 
-### YOLOX 테스트 이미지에 박스 표시 및 정답 비교
+### 모델별 검증 이미지에 박스 표시 및 정답 비교
 
-학습한 `last.pth`로 `images/test/` 전체를 추론하고 같은 이름의 `labels/test/*.txt`와 비교합니다.
+YOLOX, RTMDet, RT-DETR, D-FINE, DETR은 각 모델 폴더의 `evaluate.py`로 평가합니다. 학습한 `last.pth`를 사용해 `images/val/` 전체를 추론하고 같은 이름의 `labels/val/*.txt`와 비교합니다.
 
 ```bash
-python yolox/evaluate.py --model runs/yolox/last.pth --data "$DATA" \
-  --split test --clip-labels --output-dir predictions/yolox-test --device cuda
+for model in yolox rtmdet rt-detr d-fine detr; do
+  python "$model/evaluate.py" --model "runs/$model/last.pth" --data "$DATA" \
+    --split val --clip-labels --output-dir "predictions/${model}-val" --device cuda || break
+done
 ```
 
-- `images/`에 예측과 정답을 함께 그린 JPG를 저장합니다. 맞힌 예측은 초록색, 오검출은 빨간색, 매칭된 정답은 하늘색, 놓친 정답은 노란색입니다.
-- `results.jsonl`에는 이미지별 박스, 점수, 매칭 결과를 기록합니다. `summary.json`에는 전체 TP·FP·FN, precision, recall, F1을 기록합니다.
+- `images/true_positives/`에는 맞힌 검출(TP)과 모든 정답(GT)을 그린 JPG를 저장합니다. `images/false_positives/`에는 오검출(FP)과 같은 정답(GT)을 그린 JPG를 저장합니다. 검출이 없는 경우에도 두 장을 저장합니다.
+- 맞힌 검출은 초록색, 오검출은 빨간색입니다. 두 장 모두 매칭된 정답은 하늘색, 놓친 정답(FN)은 노란색으로 표시합니다.
+- `results.jsonl`에는 이미지별 박스, 점수, 매칭 결과, 두 JPG 경로를 기록합니다. `summary.json`에는 전체 TP·FP·FN, precision, recall, F1을 기록합니다.
 - 기본 점수 임계값은 `--threshold 0.3`, IoU 임계값은 `--iou-threshold 0.5`입니다. 점수가 높은 예측부터 같은 클래스의 정답과 1대1로 매칭합니다.
 - 기존 학습과 동일하게 라벨 파일이 빠진 이미지는 배경으로 집계하며, 누락 파일 수를 `missing_label_files`에 기록합니다.
+
+`--split test`를 지정하면 `images/test/`와 `labels/test/`를 평가합니다.
