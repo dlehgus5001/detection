@@ -1,12 +1,32 @@
+from functools import partial
+
 import torch
 from transformers import DetrConfig, DetrForObjectDetection, DetrImageProcessor
 
 from training_common import backbone_weights, model_targets, resize_batch
 
 
+def fp32_detection_loss(
+    loss_function, logits, labels, device, pred_boxes, config, outputs_class=None, outputs_coord=None
+):
+    with torch.autocast(device_type=device.type, enabled=False):
+        finite = torch.isfinite(logits).all() & torch.isfinite(pred_boxes).all()
+        if outputs_class is not None:
+            finite = finite & torch.isfinite(outputs_class).all() & torch.isfinite(outputs_coord).all()
+        if not finite:
+            raise FloatingPointError("DETR predicted NaN or Inf values before box matching")
+
+        return loss_function(
+            logits.float(), labels, device, pred_boxes.float(), config,
+            outputs_class.float() if outputs_class is not None else None,
+            outputs_coord.float() if outputs_coord is not None else None,
+        )
+
+
 class DETR:
     def __init__(self, model, size, device):
         self.model = model.to(device)
+        self.model.loss_function = partial(fp32_detection_loss, self.model.loss_function)
         self.size = size
         self.device = device
         self.config = model.config.to_dict()

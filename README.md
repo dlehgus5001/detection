@@ -137,6 +137,8 @@ done
 
 한 모델만 실행하려면 `model=d-fine`처럼 폴더 이름을 설정하고 반복문의 학습 명령 하나를 실행합니다. 짧게 점검하려면 별도 출력 폴더를 지정하고 `--epochs 1 --batch-size 2`를 추가합니다. CPU 실행은 `--device cpu`를 사용합니다. 기존 학습을 이어갈 때는 `--resume "$RUNS/$model/last.pth"`와 실행할 총 epoch 수를 지정합니다. 체크포인트의 optimizer 상태와 입력 크기를 이어받습니다.
 
+DETR은 `--use-amp`를 지정하면 BF16을 지원하는 CUDA GPU에서 BF16으로 학습하고, 그 외에는 FP32로 학습합니다. 박스 매칭과 loss 계산은 FP32로 처리합니다. 시작 로그에서 `precision=bf16` 또는 `precision=fp32`를 확인할 수 있습니다.
+
 YOLOX, RT-DETR, DETR은 데이터 읽기와 모델 초기화를 먼저 출력합니다. 각 epoch의 첫 배치, 10배치마다, 마지막 배치에서 진행률과 loss를 표시하고 검증 시작 시점을 출력합니다.
 
 ### 학습한 가중치로 추론

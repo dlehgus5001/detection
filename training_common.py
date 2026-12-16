@@ -151,6 +151,15 @@ def evaluate(adapter, batches, coco, category_ids):
     return {"AP": float(evaluator.stats[0]), "AP50": float(evaluator.stats[1])}
 
 
+def training_amp_dtype(architecture, device, use_amp):
+    if not use_amp or device != "cuda":
+        return None
+    if architecture == "detr":
+        # DETR's activations can overflow the narrower FP16 exponent range.
+        return torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else None
+    return torch.float16
+
+
 def train(architecture, build):
     from pycocotools.coco import COCO
 
@@ -208,21 +217,22 @@ def train(architecture, build):
     coco.dataset.setdefault("info", {})
     coco.createIndex()
 
-    amp = args.use_amp and device == "cuda"
+    amp_dtype = training_amp_dtype(architecture, device, args.use_amp)
+    precision = {None: "fp32", torch.float16: "fp16", torch.bfloat16: "bf16"}[amp_dtype]
     optimizer = torch.optim.AdamW(adapter.model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    scaler = torch.amp.GradScaler("cuda", enabled=amp)
+    scaler = torch.amp.GradScaler("cuda", enabled=amp_dtype == torch.float16)
     start_epoch = 1
     if checkpoint is not None:
         adapter.model.load_state_dict(checkpoint["model"], strict=True)
         optimizer.load_state_dict(checkpoint["optimizer"])
-        if amp and checkpoint["scaler"]:
+        if scaler.is_enabled() and checkpoint["scaler"]:
             scaler.load_state_dict(checkpoint["scaler"])
         start_epoch = checkpoint["epoch"] + 1
     args.output_dir.mkdir(parents=True, exist_ok=True)
     print(
         f"{architecture}: {len(datasets['train'])} train, {len(datasets['val'])} val, {len(classes)} classes, "
         f"size={size}, batch={args.batch_size}, {args.optimizer} lr={optimizer.param_groups[0]['lr']}, "
-        f"weight_decay={optimizer.param_groups[0]['weight_decay']}",
+        f"weight_decay={optimizer.param_groups[0]['weight_decay']}, precision={precision}",
         flush=True,
     )
 
@@ -236,7 +246,7 @@ def train(architecture, build):
         start_time = monotonic()
         for batch, (images, targets) in enumerate(train_batches, start=1):
             optimizer.zero_grad(set_to_none=True)
-            with torch.autocast(device_type=device, enabled=amp):
+            with torch.autocast(device_type=device, dtype=amp_dtype, enabled=amp_dtype is not None):
                 loss = adapter.loss(images, targets)
             if not torch.isfinite(loss):
                 raise RuntimeError(f"Nonfinite training loss at epoch {epoch}")
