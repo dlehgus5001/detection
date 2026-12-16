@@ -12,7 +12,7 @@ Python 3.12와 PyTorch `2.8.0+cu129`를 준비한 환경을 활성화한 뒤 저
 python -c 'import sys, torch; print(sys.version.split()[0], torch.__version__, torch.version.cuda, torch.cuda.is_available())'
 ```
 
-루트의 `requirements.txt`는 네 모델의 추론 requirements를 불러옵니다. 한 모델만 사용하는 경우 해당 모델의 `requirements.txt`를 지정합니다. 같은 버전의 PyTorch와 torchvision이 설치되어 있으면 pip가 기존 패키지를 사용합니다. 기존 환경에서는 활성화한 Python에 아래처럼 설치하면 됩니다.
+루트의 `requirements.txt`는 전체 모델의 추론 requirements를 불러옵니다. 한 모델만 사용하는 경우 해당 모델의 `requirements.txt`를 지정합니다. 같은 버전의 PyTorch와 torchvision이 설치되어 있으면 pip가 기존 패키지를 사용합니다. 기존 환경에서는 활성화한 Python에 아래처럼 설치하면 됩니다.
 
 ```bash
 python d-fine/install_training_deps.py --wheelhouse /mnt/wheels --requirements requirements.txt
@@ -21,7 +21,7 @@ python -m pip check
 
 ### 새 가상환경 설치
 
-저장소 루트에서 `bash setup.sh`를 실행하면 `uv`로 `.venv`를 만들고 네 모델의 의존성을 설치합니다. 한 모델만 설치하려면 `bash setup.sh detr`처럼 폴더 이름을 넘깁니다.
+저장소 루트에서 `bash setup.sh`를 실행하면 `uv`로 `.venv`를 만들고 전체 모델의 의존성을 설치합니다. 한 모델만 설치하려면 `bash setup.sh detr`처럼 폴더 이름을 넘깁니다.
 
 기본 설치에는 공식 PyTorch wheel 호스트 `download-r2.pytorch.org`, PyPI 및 wheel 다운로드 호스트 `pypi.org`, `files.pythonhosted.org` 접근이 필요합니다. 의존성은 `DETECTION_PACKAGE_INDEX`로 내부 PyPI 미러를 지정할 수 있습니다.
 
@@ -45,7 +45,7 @@ DETECTION_WHEELHOUSE=/mnt/wheels bash setup.sh
 
 ## 추론
 
-네 모델 모두 각 모델 폴더의 `weights/`에 있는 ONNX를 기본값으로 사용합니다. 각 폴더에 Apache-2.0 라이선스를 동봉했습니다.
+기본 추론은 각 모델 폴더의 `weights/`에 있는 파일을 사용합니다. RTMDet은 PyTorch 가중치로 실행하고, YOLOX, DETR, RT-DETR, D-FINE은 기본값으로 ONNX를 사용합니다. 각 폴더에 Apache-2.0 라이선스를 동봉했습니다.
 
 ONNX 파일에 추론 연산 그래프와 학습된 파라미터가 들어 있습니다. `infer.py`와 `detection_common.py`는 이미지 전처리, ONNX Runtime 실행, 검출 결과 후처리를 담당합니다. DETR, RT-DETR, D-FINE을 로컬 Hugging Face 모델 폴더로 실행할 때의 PyTorch 모델 구현은 `transformers` 패키지에 있습니다. 학습한 모델은 각 폴더의 `infer.py --model /path/to/last.pth`로 바로 추론할 수 있습니다.
 
@@ -55,6 +55,7 @@ ONNX 파일에 추론 연산 그래프와 학습된 파라미터가 들어 있�
 | DETR ResNet-50 | `detr/weights/detr.onnx` | [DETR-ONNX v1.0.0 공개 변환본](https://github.com/zhouzq-thu/DETR-ONNX/releases/tag/v1.0.0) |
 | RT-DETR R18vd | `rt-detr/weights/rtdetr_r18vd_coco.onnx` | [공식 COCO PyTorch 가중치](https://github.com/lyuwenyu/storage/releases/download/v0.1/rtdetr_r18vd_dec3_6x_coco_from_paddle.pth)를 ONNX로 변환 |
 | D-FINE Nano | `d-fine/weights/dfine_n_coco.onnx` | [공식 COCO PyTorch 가중치](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_n_coco.pth)를 ONNX로 변환 |
+| RTMDet-S | `rtmdet/weights/rtmdet_s_coco.pth` | [공식 COCO PyTorch 가중치](https://download.openmmlab.com/mmdetection/v3.0/rtmdet/rtmdet_s_8xb32-300e_coco/rtmdet_s_8xb32-300e_coco_20220905_161602-387a891e.pth)의 모델 텐서와 클래스 이름을 저장 |
 
 DETR의 `detr.onnx`, `detr.data.01`, `detr.data.02`는 같은 폴더에 보관합니다. DETR, RT-DETR, D-FINE은 `--model`로 로컬 Hugging Face 모델 폴더를 지정할 수도 있습니다. 모델 폴더에는 `config.json`, `preprocessor_config.json`, 가중치 파일을 함께 넣습니다. 분할 가중치는 인덱스와 모든 분할 파일이 필요합니다.
 
@@ -63,6 +64,7 @@ python yolox/infer.py --image /data/sample.jpg --device cpu
 python detr/infer.py --image /data/sample.jpg --device cpu
 python rt-detr/infer.py --image /data/sample.jpg --device cpu
 python d-fine/infer.py --image /data/sample.jpg --device cpu
+python rtmdet/infer.py --image /data/sample.jpg --device cpu
 ```
 
 - `setup.sh`로 만든 환경을 사용한다면 먼저 `source .venv/bin/activate`를 실행합니다.
@@ -90,12 +92,12 @@ python convert_yolo_to_coco.py --input /data/my-yolo --output /data/COCO-linked 
 
 기본 클래스 이름은 원본 YOLO ID를 사용한 `class_0` 형식입니다. COCO 카테고리 ID는 모든 분할에 걸쳐 0부터 연속으로 부여합니다. 원래 클래스 순서와 이름을 지정하려면 `--class-names /data/classes.txt`를 추가합니다. 파일의 첫 줄이 ID 0입니다. 빈 라벨과 라벨 파일이 없는 이미지는 배경 샘플로 처리하며, 누락 파일 수는 분할별로 출력합니다.
 
-## 네 모델 학습
+## 모델 학습
 
 기존 Python 3.12·PyTorch 2.8·CUDA 12.9 환경을 활성화한 뒤 저장소 루트에서 실행합니다. `/mnt/training-wheels`에는 학습 requirements와 그 간접 의존성의 로컬 wheel을 준비합니다. 설치기는 현재 설치된 Torch, torchvision, NumPy 및 CUDA 패키지 버전을 고정하고 필요한 추가 wheel만 설치합니다. 이미 추가 패키지가 설치되어 있으면 이 단계는 건너뜁니다.
 
 ```bash
-for model in d-fine rt-detr yolox detr; do
+for model in d-fine rt-detr yolox detr rtmdet; do
   python d-fine/install_training_deps.py --wheelhouse /mnt/training-wheels \
     --requirements "$model/requirements-train.txt" || break
 done
@@ -103,7 +105,7 @@ done
 
 NumPy 1.26 환경에서는 NumPy 1.26과 호환되는 OpenCV wheel을 사용합니다. Linux x86-64·Python 3.12 환경에서 `opencv-python-headless==4.11.0.86`으로 설치와 YOLOX 학습을 확인했습니다.
 
-네 모델이 공통으로 읽는 [`configs/training.toml`](configs/training.toml)에 **72 epoch, 배치 32, AdamW, 학습률 0.0002, weight decay 0.05, 입력 512×512**와 모델별 ImageNet 백본 경로가 들어 있습니다. 백본 경로는 저장소 루트 기준 상대 경로나 절대 경로로 지정합니다. 기본 백본 가중치는 저장소에 포함되며 학습 중 로컬에서 읽습니다.
+공통으로 읽는 [`configs/training.toml`](configs/training.toml)에 **72 epoch, 배치 32, AdamW, 학습률 0.0002, weight decay 0.05, 입력 512×512**와 모델별 초기 가중치 경로가 들어 있습니다. 경로는 저장소 루트 기준 상대 경로나 절대 경로로 지정합니다. 기본 가중치는 저장소에 포함되며 학습 중 로컬에서 읽습니다.
 
 별도 실험 설정은 원하는 항목만 TOML 파일에 적고 `--config /path/to/experiment.toml`로 선택합니다. 예를 들어 배치 크기만 조정하려면 아래처럼 작성합니다.
 
@@ -114,14 +116,17 @@ batch_size = 8
 
 새 학습에서 CLI에 `--batch-size 4`를 명시하면 파일의 배치 크기보다 우선합니다. `--config`를 생략하면 공통 설정으로 기존 명령을 그대로 실행할 수 있습니다.
 
-| 모델 | 기본 학습 백본 | 소스 |
+| 모델 | 기본 학습 가중치 | 소스 |
 | --- | --- | --- |
 | D-FINE Nano | `d-fine/weights/PPHGNetV2_B0_stage1.pth` | [D-FINE 모델 코드](https://github.com/Peterande/D-FINE/tree/c09540b2475cc6eff45b1e1322bbb28eea19bb26), [공식 HGNetV2 B0 stage 1](https://github.com/Peterande/storage/releases/download/dfinev1.0/PPHGNetV2_B0_stage1.pth), [ImageNet SSLD 사전학습](https://github.com/PaddlePaddle/PaddleClas/blob/develop/docs/zh_CN/models/ImageNet1k/PP-HGNetV2.md) |
 | RT-DETR R18vd | `rt-detr/weights/resnet18vd-imagenet.pth` | [RT-DETR 모델 코드](https://github.com/lyuwenyu/RT-DETR/tree/0e359ab8821311d31108c3956111bf261a556056/rtdetr_pytorch), [PaddleResNet18-vd](https://github.com/lyuwenyu/storage/releases/download/v0.1/ResNet18_vd_pretrained_from_paddle.pth) |
 | YOLOX | `weights/resnet50-imagenet.pth` | [YOLOX PAFPN, 디코딩 및 학습 손실](https://github.com/Megvii-BaseDetection/YOLOX/tree/6ddff4824372906469a7fae2dc3206c7aa4bbaee), [torchvision ImageNet-1K ResNet50 V1](https://download.pytorch.org/models/resnet50-0676ba61.pth) |
 | DETR ResNet-50 | `weights/resnet50-imagenet.pth` | [Transformers DETR](https://huggingface.co/docs/transformers/v4.57.3/model_doc/detr), [torchvision ImageNet-1K ResNet50 V1](https://download.pytorch.org/models/resnet50-0676ba61.pth) |
+| RTMDet-S | `rtmdet/weights/rtmdet_s_coco.pth` | [MMDetection v3.3.0 RTMDet-S](https://github.com/open-mmlab/mmdetection/blob/v3.3.0/configs/rtmdet/rtmdet_s_8xb32-300e_coco.py) |
 
 YOLOX 기본 학습은 ImageNet ResNet-50 백본과 YOLOX-S의 PAFPN 및 검출 헤드를 사용합니다. 공식 YOLOX-S CSPDarknet으로 파인튜닝하려면 `--weights yolox/weights/yolox_s_coco.pth`를 지정합니다. RT-DETR과 D-FINE도 각 폴더에 포함된 `rtdetr_r18vd_coco.pth`와 `dfine_n_coco.pth`를 `--weights`로 지정할 수 있습니다. DETR의 `--weights`는 로컬 Hugging Face DETR 모델 폴더를 받습니다.
+
+RTMDet-S는 기본으로 COCO 가중치에서 파인튜닝합니다. PyTorch와 torchvision으로 모델, 박스 매칭, loss, NMS를 실행합니다. 학습 의존성은 `rtmdet/requirements-train.txt`로 설치합니다.
 
 `--data-format yolo`는 원본 `images/{train,val}/`와 `labels/{train,val}/`를 읽습니다. 정규화된 다각형 라벨은 꼭짓점을 감싸는 수평 박스로 메모리에서 계산합니다. `--clip-labels`는 `1.00072`처럼 경계를 넘는 좌표를 원본 라벨을 수정하지 않고 이미지 범위로 제한합니다. 원본 이미지를 가리키는 경로를 사용하며 변환용 데이터셋이나 COCO 라벨 JSON이 필요하지 않습니다. 이미 COCO 데이터셋이 있으면 `--data-format coco`와 `train2017/`, `val2017/`, `annotations/instances_{train,val}2017.json`이 들어 있는 루트를 사용합니다.
 
@@ -129,7 +134,7 @@ YOLOX 기본 학습은 ImageNet ResNet-50 백본과 YOLOX-S의 PAFPN 및 검출 
 DATA=/home/work/org_public_datasets_gpfs/M4-SAR/sar
 RUNS="$PWD/runs"
 
-for model in d-fine rt-detr yolox detr; do
+for model in d-fine rt-detr yolox detr rtmdet; do
   CUDA_VISIBLE_DEVICES=0 python "$model/train.py" --data "$DATA" --data-format yolo \
     --clip-labels --output-dir "$RUNS/$model" --device cuda --use-amp || break
 done
@@ -139,7 +144,7 @@ done
 
 DETR은 `--use-amp`를 지정하면 BF16을 지원하는 CUDA GPU에서 BF16으로 학습하고, 그 외에는 FP32로 학습합니다. 박스 매칭과 loss 계산은 FP32로 처리합니다. 시작 로그에서 `precision=bf16` 또는 `precision=fp32`를 확인할 수 있습니다.
 
-YOLOX, RT-DETR, DETR은 데이터 읽기와 모델 초기화를 먼저 출력합니다. 각 epoch의 첫 배치, 10배치마다, 마지막 배치에서 진행률과 loss를 표시하고 검증 시작 시점을 출력합니다.
+YOLOX, RT-DETR, DETR, RTMDet은 데이터 읽기와 모델 초기화를 먼저 출력합니다. 각 epoch의 첫 배치, 10배치마다, 마지막 배치에서 진행률과 loss를 표시하고 검증 시작 시점을 출력합니다.
 
 ### 학습한 가중치로 추론
 
@@ -147,7 +152,7 @@ YOLOX, RT-DETR, DETR은 데이터 읽기와 모델 초기화를 먼저 출력합
 
 ```bash
 IMAGE=/path/to/test/image.jpg
-for model in d-fine rt-detr yolox detr; do
+for model in d-fine rt-detr yolox detr rtmdet; do
   CUDA_VISIBLE_DEVICES=0 python "$model/infer.py" --model "$RUNS/$model/last.pth" \
     --image "$IMAGE" --device cuda --threshold 0.3 || break
 done

@@ -4,7 +4,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 export UV_CACHE_DIR="${UV_CACHE_DIR:-${TMPDIR:-/tmp}/detection-uv-cache}"
 
 usage() {
-  echo "Usage: bash setup.sh [--download WHEELHOUSE] [all|yolox|detr|rt-detr|d-fine]" >&2
+  echo "Usage: bash setup.sh [--download WHEELHOUSE] [all|yolox|detr|rt-detr|d-fine|rtmdet]" >&2
   exit 2
 }
 
@@ -20,7 +20,7 @@ case "$model" in
   all)
     requirements=(-r requirements.txt)
     ;;
-  yolox|detr|rt-detr|d-fine)
+  yolox|detr|rt-detr|d-fine|rtmdet)
     requirements=(-r "$model/requirements.txt")
     ;;
   *)

@@ -1,5 +1,6 @@
-# Inference dependencies for all four bundled models.
+# Inference dependencies for the bundled models.
 -r yolox/requirements.txt
 -r detr/requirements.txt
 -r rt-detr/requirements.txt
 -r d-fine/requirements.txt
+-r rtmdet/requirements.txt
