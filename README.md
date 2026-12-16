@@ -157,3 +157,17 @@ for model in d-fine rt-detr yolox detr rtmdet; do
     --image "$IMAGE" --device cuda --threshold 0.3 || break
 done
 ```
+
+### YOLOX 테스트 이미지에 박스 표시 및 정답 비교
+
+학습한 `last.pth`로 `images/test/` 전체를 추론하고 같은 이름의 `labels/test/*.txt`와 비교합니다.
+
+```bash
+python yolox/evaluate.py --model runs/yolox/last.pth --data "$DATA" \
+  --split test --clip-labels --output-dir predictions/yolox-test --device cuda
+```
+
+- `images/`에 예측과 정답을 함께 그린 JPG를 저장합니다. 맞힌 예측은 초록색, 오검출은 빨간색, 매칭된 정답은 하늘색, 놓친 정답은 노란색입니다.
+- `results.jsonl`에는 이미지별 박스, 점수, 매칭 결과를 기록합니다. `summary.json`에는 전체 TP·FP·FN, precision, recall, F1을 기록합니다.
+- 기본 점수 임계값은 `--threshold 0.3`, IoU 임계값은 `--iou-threshold 0.5`입니다. 점수가 높은 예측부터 같은 클래스의 정답과 1대1로 매칭합니다.
+- 기존 학습과 동일하게 라벨 파일이 빠진 이미지는 배경으로 집계하며, 누락 파일 수를 `missing_label_files`에 기록합니다.

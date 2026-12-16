@@ -284,18 +284,23 @@ def train(architecture, build):
             log.write(json.dumps(metrics) + "\n")
 
 
-def infer_checkpoint(architecture, build, path, image, device, threshold, threads=None, **predict_args):
-    from detection_common import detection_records
-
+def load_inference_adapter(architecture, build, path, device, threads=None):
     if threads is not None:
         torch.set_num_threads(threads)
     checkpoint = load_checkpoint(path)
     if checkpoint.get("architecture") != architecture:
         raise SystemExit(f"Expected a {architecture} checkpoint produced by train.py: {path}")
-    classes = [name for _, name in checkpoint["classes"]]
+    classes = checkpoint["classes"]
     adapter = build(len(classes), checkpoint["size"], device, config=checkpoint["config"])
     adapter.model.load_state_dict(checkpoint["model"], strict=True)
     adapter.model.eval()
+    return adapter, classes
+
+
+def infer_checkpoint(architecture, build, path, image, device, threshold, threads=None, **predict_args):
+    from detection_common import detection_records
+
+    adapter, classes = load_inference_adapter(architecture, build, path, device, threads)
     with torch.inference_mode():
         predictions = adapter.predict([image], threshold=threshold, **predict_args)[0]
-    return detection_records(predictions, dict(enumerate(classes)))
+    return detection_records(predictions, {index: name for index, (_, name) in enumerate(classes)})
