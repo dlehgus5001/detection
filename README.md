@@ -169,9 +169,9 @@ for model in yolox rtmdet rt-detr d-fine detr; do
 done
 ```
 
-- `images/true_positives/`에는 맞힌 검출(TP)과 모든 정답(GT)을 그린 JPG를 저장합니다. `images/false_positives/`에는 오검출(FP)과 같은 정답(GT)을 그린 JPG를 저장합니다. 검출이 없는 경우에도 두 장을 저장합니다.
-- 맞힌 검출은 초록색, 오검출은 빨간색입니다. 두 장 모두 매칭된 정답은 하늘색, 놓친 정답(FN)은 노란색으로 표시합니다.
-- `results.jsonl`에는 이미지별 박스, 점수, 매칭 결과, 두 JPG 경로를 기록합니다. `summary.json`에는 전체 TP·FP·FN, precision, recall, F1을 기록합니다.
+- `images/ground_truth/`에는 정답 박스와 클래스만 그린 JPG를 저장합니다.
+- `images/predictions/`에는 예측 박스와 클래스, confidence를 그린 JPG를 저장합니다. 맞힌 검출은 초록색, 오검출은 빨간색입니다. 각 이미지의 두 JPG는 같은 파일명을 사용합니다.
+- `results.jsonl`에는 이미지별 박스, confidence 원값(`score`), 매칭 결과와 두 JPG 경로를 기록합니다. `summary.json`에는 전체 TP·FP·FN, precision, recall, F1을 기록합니다.
 - 기본 점수 임계값은 `--threshold 0.3`, IoU 임계값은 `--iou-threshold 0.5`입니다. 점수가 높은 예측부터 같은 클래스의 정답과 1대1로 매칭합니다.
 - 기존 학습과 동일하게 라벨 파일이 빠진 이미지는 배경으로 집계하며, 누락 파일 수를 `missing_label_files`에 기록합니다.
 

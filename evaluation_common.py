@@ -1,4 +1,4 @@
-"""Evaluate a detector checkpoint and save separate matching and false-positive views."""
+"""Evaluate a detector checkpoint and save separate ground-truth and prediction images."""
 
 import argparse
 import json
@@ -13,7 +13,7 @@ from convert_yolo_to_coco import SPLITS, read_yolo_split
 from detection_common import detection_records, positive_thread_count, select_device
 
 
-COLORS = {"gt": "#4cc9f0", "tp": "#36d67a", "fp": "#ff5465", "fn": "#ffbb33"}
+COLORS = {"gt": "#4cc9f0", "tp": "#36d67a", "fp": "#ff5465"}
 
 
 def yolo_class_ids(classes):
@@ -63,37 +63,22 @@ def draw_label(draw, text, anchor, image_size, color, font, *, above=False):
     draw.text((x + padding - left, y + padding - top), text, fill="#101820", font=font)
 
 
-def draw_annotations(image, predictions, ground_truth, counts, prediction_status):
+def draw_annotations(image, records, summary, *, prediction_view):
     draw = ImageDraw.Draw(image)
     font_size = max(12, min(32, min(image.size) // 32))
     font = ImageFont.load_default(size=font_size)
     width = max(2, font_size // 7)
-    for target in ground_truth:
-        bounds = tuple(round(value) for value in target["box"])
-        color = COLORS[target["status"]]
+    for record in records:
+        bounds = tuple(round(value) for value in record["box"])
+        if prediction_view:
+            status = record["status"]
+            color = COLORS[status]
+            caption = f"{status.upper()} {record['label']} {record['score']:.1%}"
+        else:
+            color = COLORS["gt"]
+            caption = f"GT {record['label']}"
         draw.rectangle(bounds, outline=color, width=width)
-        name = "FN" if target["status"] == "fn" else "GT"
-        draw_label(draw, f"{name} {target['label']}", bounds[:2], image.size, color, font, above=True)
-
-    # Dashed predictions keep the underlying ground-truth outline visible.
-    dash = 3 * width
-    for prediction in predictions:
-        if prediction["status"] != prediction_status:
-            continue
-        x1, y1, x2, y2 = (round(value) for value in prediction["box"])
-        color = COLORS[prediction["status"]]
-        for x in range(x1, x2 + 1, 2 * dash):
-            end = min(x + dash, x2)
-            draw.line((x, y1, end, y1), fill=color, width=width)
-            draw.line((x, y2, end, y2), fill=color, width=width)
-        for y in range(y1, y2 + 1, 2 * dash):
-            end = min(y + dash, y2)
-            draw.line((x1, y, x1, end), fill=color, width=width)
-            draw.line((x2, y, x2, end), fill=color, width=width)
-        text = f"{prediction['status'].upper()} {prediction['label']} {prediction['score']:.2f}"
-        draw_label(draw, text, (x1, y2), image.size, color, font)
-
-    summary = f"{prediction_status.upper()} {counts[prediction_status]}   GT {len(ground_truth)}   FN {counts['fn']}"
+        draw_label(draw, caption, bounds[:2], image.size, color, font, above=True)
     draw_label(draw, summary, (4, 4), image.size, "#edf2f7", font)
 
 
@@ -142,18 +127,23 @@ def evaluate(args, architecture, load_adapter):
                 totals[name] += count
 
             image_name = relative.with_suffix(".jpg")
-            true_positive_image = Path("images/true_positives") / image_name
-            false_positive_image = Path("images/false_positives") / image_name
-            for status, view in (("tp", true_positive_image), ("fp", false_positive_image)):
+            ground_truth_image = Path("images/ground_truth") / image_name
+            prediction_image = Path("images/predictions") / image_name
+            prediction_summary = f"Pred {len(predictions)}   TP {counts['tp']}   FP {counts['fp']}"
+            views = (
+                (ground_truth_image, ground_truth, f"GT {len(ground_truth)}", False),
+                (prediction_image, predictions, prediction_summary, True),
+            )
+            for view, records, summary, prediction_view in views:
                 destination = output / view
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 annotated = image.copy()
-                draw_annotations(annotated, predictions, ground_truth, counts, status)
+                draw_annotations(annotated, records, summary, prediction_view=prediction_view)
                 annotated.save(destination, quality=93)
 
             result = {
-                "image": relative.as_posix(), "annotated_image": true_positive_image.as_posix(),
-                "false_positive_image": false_positive_image.as_posix(),
+                "image": relative.as_posix(), "annotated_image": prediction_image.as_posix(),
+                "ground_truth_image": ground_truth_image.as_posix(),
                 "label_exists": (args.data / "labels" / args.split / relative.with_suffix(".txt")).is_file(),
                 **counts, "predictions": predictions, "ground_truth": ground_truth,
             }
