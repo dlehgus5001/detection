@@ -169,7 +169,7 @@ for model in yolox rtmdet rt-detr d-fine detr; do
 done
 ```
 
-- `images/ground_truth/`에는 정답 박스와 클래스만 그린 JPG를 저장합니다.
+- `images/ground_truth/`에는 원본 이미지 크기로 환산한 정답 박스와 클래스를 그린 JPG를 저장합니다. 작은 박스 바깥의 원은 위치를 찾기 위한 표시이며, 평가에는 사각형의 좌표를 사용합니다.
 - `images/predictions/`에는 예측 박스와 클래스, confidence를 그린 JPG를 저장합니다. 맞힌 검출은 초록색, 오검출은 빨간색입니다. 각 이미지의 두 JPG는 같은 파일명을 사용합니다.
 - `results.jsonl`에는 이미지별 박스, confidence 원값(`score`), 매칭 결과와 두 JPG 경로를 기록합니다. `summary.json`에는 전체 TP·FP·FN, precision, recall, F1을 기록합니다.
 - 기본 점수 임계값은 `--threshold 0.3`, IoU 임계값은 `--iou-threshold 0.5`입니다. 점수가 높은 예측부터 같은 클래스의 정답과 1대1로 매칭합니다.

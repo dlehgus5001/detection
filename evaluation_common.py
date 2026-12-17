@@ -52,13 +52,15 @@ def match_predictions(predictions, ground_truth, threshold):
     return counts
 
 
-def draw_label(draw, text, anchor, image_size, color, font, *, above=False):
+def draw_label(draw, text, anchor, image_size, color, font, *, below=None):
     left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
     padding = 3
     width, height = right - left + 2 * padding, bottom - top + 2 * padding
     x, y = anchor
+    if below is not None:
+        y = y - height if y >= height else below
     x = max(0, min(x, image_size[0] - width))
-    y = max(0, min(y - height if above else y, image_size[1] - height))
+    y = max(0, min(y, image_size[1] - height))
     draw.rectangle((x, y, x + width, y + height), fill=color)
     draw.text((x + padding - left, y + padding - top), text, fill="#101820", font=font)
 
@@ -68,8 +70,11 @@ def draw_annotations(image, records, summary, *, prediction_view):
     font_size = max(12, min(32, min(image.size) // 32))
     font = ImageFont.load_default(size=font_size)
     width = max(2, font_size // 7)
+    marker_radius = max(12, max(image.size) // 80)
+    draw_label(draw, summary, (4, 4), image.size, "#edf2f7", font)
     for record in records:
-        bounds = tuple(round(value) for value in record["box"])
+        x1, y1, x2, y2 = (round(value) for value in record["box"])
+        label_top, label_bottom = y1, y2 + 1
         if prediction_view:
             status = record["status"]
             color = COLORS[status]
@@ -77,9 +82,18 @@ def draw_annotations(image, records, summary, *, prediction_view):
         else:
             color = COLORS["gt"]
             caption = f"GT {record['label']}"
-        draw.rectangle(bounds, outline=color, width=width)
-        draw_label(draw, caption, bounds[:2], image.size, color, font, above=True)
-    draw_label(draw, summary, (4, 4), image.size, "#edf2f7", font)
+            if max(x2 - x1, y2 - y1) <= marker_radius:
+                # A circle locates a tiny annotation while the rectangle retains its coordinates.
+                center_x, center_y = (x1 + x2) // 2, (y1 + y2) // 2
+                marker = (
+                    center_x - marker_radius, center_y - marker_radius,
+                    center_x + marker_radius, center_y + marker_radius,
+                )
+                draw.ellipse(marker, outline="#101820", width=width + 2)
+                draw.ellipse(marker, outline=color, width=width)
+                label_top, label_bottom = marker[1], marker[3] + 1
+        draw.rectangle((x1, y1, x2, y2), outline=color, width=width)
+        draw_label(draw, caption, (x1, label_top), image.size, color, font, below=label_bottom)
 
 
 def evaluate(args, architecture, load_adapter):
