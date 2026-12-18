@@ -47,6 +47,10 @@ def main():
     checkpoint_args = parser.add_mutually_exclusive_group()
     checkpoint_args.add_argument("--weights", type=Path, help="Local detector checkpoint in place of the ImageNet backbone")
     checkpoint_args.add_argument("--resume", type=Path, help="Continue from a training checkpoint")
+    checkpoint_args.add_argument(
+        "--min-feature-stride", type=int, choices=(8, 16),
+        help="Finest feature level for a new ImageNet-initialized D-FINE Nano (default: 16)",
+    )
     args = parse_training_args(parser, "d-fine", min_size=256)
 
     if args.clip_labels and args.data_format != "yolo":
@@ -54,7 +58,6 @@ def main():
 
     model_dir = Path(__file__).resolve().parent
     upstream = model_dir / "upstream"
-    config = upstream / "configs/dfine/custom/dfine_hgnetv2_n_custom.yml"
     checkpoint = args.resume or args.weights
     if checkpoint is not None and not checkpoint.is_file():
         parser.error(f"Missing PyTorch checkpoint: {checkpoint}")
@@ -91,18 +94,27 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA is unavailable in the active PyTorch environment")
 
-    size = args.size
-    if args.resume:
-        from backend import checkpoint_state, checkpoint_size
+    from backend import NANO_CONFIG, checkpoint_layout, checkpoint_state, nano_config_path
 
-        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        if args.epochs <= state["last_epoch"] + 1:
-            parser.error("--epochs must exceed the epoch in --resume")
-        if "class_names" in state and state["class_names"] != [name for _, name in categories]:
-            parser.error("Training categories differ from --resume")
-        size = checkpoint_size(checkpoint_state(state))
-        if args.size is not None and args.size != size:
-            parser.error(f"--resume requires the original training size ({size})")
+    size = args.size
+    min_feature_stride = args.min_feature_stride or 16
+    if checkpoint is not None:
+        try:
+            state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+            checkpoint_size, min_feature_stride = checkpoint_layout(checkpoint_state(state))
+            if args.resume:
+                if args.epochs <= state["last_epoch"] + 1:
+                    parser.error("--epochs must exceed the epoch in --resume")
+                if "class_names" in state and state["class_names"] != [name for _, name in categories]:
+                    parser.error("Training categories differ from --resume")
+                size = checkpoint_size
+                if args.size is not None and args.size != size:
+                    parser.error(f"--resume requires the original training size ({size})")
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            parser.error(f"Cannot load D-FINE checkpoint {checkpoint}: {exc}")
+
+    config = nano_config_path(min_feature_stride)
+    print(f"d-fine: min_feature_stride={min_feature_stride}, size={size}", flush=True)
 
     if documents is not None:
         try:
@@ -143,7 +155,7 @@ def main():
             if op["type"] == "Resize":
                 op["size"] = [size, size]
         overrides.append(f"{name}.dataset.transforms.ops={json.dumps(ops)}")
-    config_data = yaml.safe_load(config.read_text(encoding="utf-8"))
+    config_data = yaml.safe_load(NANO_CONFIG.read_text(encoding="utf-8"))
     groups = config_data["optimizer"]["params"]
     for group in groups:
         group.update(lr=args.lr, weight_decay=args.weight_decay)

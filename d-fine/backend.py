@@ -9,21 +9,30 @@ from training_common import load_checkpoint, resize_batch
 
 
 ROOT = Path(__file__).resolve().parent
+NANO_CONFIG = ROOT / "upstream/configs/dfine/custom/dfine_hgnetv2_n_custom.yml"
+
+
+def nano_config_path(min_feature_stride):
+    if min_feature_stride == 8:
+        return NANO_CONFIG.with_name("dfine_hgnetv2_n_stride8.yml")
+    return NANO_CONFIG
 
 
 def checkpoint_state(checkpoint):
     return checkpoint["ema"]["module"] if "ema" in checkpoint else checkpoint["model"]
 
 
-def checkpoint_size(state):
+def checkpoint_layout(state):
     anchors = state.get("decoder.anchors")
     if anchors is None:
-        return 640
-    # Nano uses stride 16 and 32. A square image has 5 * (size / 32) ** 2 anchors.
-    side = math.isqrt(anchors.shape[1] // 5)
-    if side < 8 or 5 * side**2 != anchors.shape[1]:
-        raise ValueError("Expected D-FINE Nano anchors for a square input image")
-    return side * 32
+        return 640, 16
+    # Each stride-32 cell has 1 stride-32, 4 stride-16, and optionally 16 stride-8 anchors.
+    count = anchors.shape[1]
+    for min_feature_stride, anchors_per_cell in ((16, 5), (8, 21)):
+        side = math.isqrt(count // anchors_per_cell)
+        if side >= 8 and anchors_per_cell * side**2 == count:
+            return side * 32, min_feature_stride
+    raise ValueError("Expected D-FINE Nano anchors for a square input image")
 
 
 class DFineDetector:
@@ -52,13 +61,13 @@ def load_inference_adapter(path, device, threads=None):
 
     checkpoint = load_checkpoint(path)
     state = checkpoint_state(checkpoint)
-    size = checkpoint_size(state)
+    size, min_feature_stride = checkpoint_layout(state)
     score_head = state.get("decoder.dec_score_head.0.weight")
     if score_head is None:
         raise ValueError(f"Expected a D-FINE Nano checkpoint: {path}")
     num_classes = score_head.shape[0]
     config = YAMLConfig(
-        str(ROOT / "upstream/configs/dfine/custom/dfine_hgnetv2_n_custom.yml"),
+        str(nano_config_path(min_feature_stride)),
         num_classes=num_classes, remap_mscoco_category=False,
         eval_spatial_size=[size, size], HGNetv2={"pretrained": False},
     )
