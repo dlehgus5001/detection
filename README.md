@@ -150,6 +150,8 @@ DETR을 새로 학습할 때 `--backbone-stride 16`은 DC5를 사용하고, `--b
 
 D-FINE Nano를 새로 학습할 때 `--min-feature-stride 8`을 추가하면 기본 stride 16·32에 stride 8 특징맵을 함께 사용합니다. 512×512 입력에서 stride 8 특징맵은 64×64입니다. 기본 모델과 같은 로컬 ImageNet HGNetV2-B0 가중치로 초기화하며, `--min-feature-stride 16`을 지정하면 기본 모델을 학습합니다. 학습 재개와 체크포인트 추론·평가는 저장된 특징맵 구성을 사용합니다.
 
+D-FINE Nano 새 학습은 두 스트라이드 설정에서 같은 공식 파라미터 그룹을 사용합니다. 기본 `--lr 0.0002`에서 백본 학습률은 `0.0001`이며, weight decay 예외 그룹에는 `0`, 나머지에는 `--weight-decay` 값을 적용합니다. 처음 500 스텝은 선형 워밍업을 사용합니다. `--resume`은 체크포인트의 optimizer와 워밍업 상태를 이어받습니다.
+
 YOLOX, RT-DETR, DETR, RTMDet은 데이터 읽기와 모델 초기화를 먼저 출력합니다. 각 epoch의 첫 배치, 10배치마다, 마지막 배치에서 진행률과 loss를 표시하고 검증 시작 시점을 출력합니다.
 
 ### 학습한 가중치로 추론

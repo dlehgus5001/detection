@@ -133,7 +133,6 @@ def main():
         f"optimizer.type={args.optimizer}",
         f"optimizer.lr={args.lr}",
         f"optimizer.weight_decay={args.weight_decay}",
-        "lr_warmup_scheduler.warmup_duration=0",
         "num_visualization_sample_batch=0",
         "train_dataloader.drop_last=False",
         f"train_dataloader.collate_fn.base_size={size}",
@@ -155,10 +154,12 @@ def main():
             if op["type"] == "Resize":
                 op["size"] = [size, size]
         overrides.append(f"{name}.dataset.transforms.ops={json.dumps(ops)}")
-    config_data = yaml.safe_load(NANO_CONFIG.read_text(encoding="utf-8"))
-    groups = config_data["optimizer"]["params"]
+    optimizer_config = yaml.safe_load(NANO_CONFIG.read_text(encoding="utf-8"))["optimizer"]
+    lr_scale = args.lr / optimizer_config["lr"]
+    groups = optimizer_config["params"]
     for group in groups:
-        group.update(lr=args.lr, weight_decay=args.weight_decay)
+        if "lr" in group:
+            group["lr"] *= lr_scale
     overrides.append(f"optimizer.params={json.dumps(groups)}")
 
     command = [
