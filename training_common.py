@@ -230,7 +230,11 @@ def train(architecture, build):
 
     amp_dtype = training_amp_dtype(architecture, device, args.use_amp)
     precision = {None: "fp32", torch.float16: "fp16", torch.bfloat16: "bf16"}[amp_dtype]
-    optimizer = torch.optim.AdamW(adapter.model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    optimizer_parameters = adapter.model.parameters()
+    # Older DETR checkpoints stored every parameter in a single group.
+    if architecture == "detr" and (checkpoint is None or len(checkpoint["optimizer"]["param_groups"]) > 1):
+        optimizer_parameters = adapter.optimizer_param_groups(args.lr)
+    optimizer = torch.optim.AdamW(optimizer_parameters, lr=args.lr, weight_decay=args.weight_decay)
     scaler = torch.amp.GradScaler("cuda", enabled=amp_dtype == torch.float16)
     start_epoch = 1
     if checkpoint is not None:
@@ -246,6 +250,12 @@ def train(architecture, build):
         f"weight_decay={optimizer.param_groups[0]['weight_decay']}, precision={precision}",
         flush=True,
     )
+    if architecture == "detr":
+        print(
+            f"detr: auxiliary_loss={adapter.config['auxiliary_loss']}, "
+            f"backbone_lr={optimizer.param_groups[-1]['lr']:.6g}",
+            flush=True,
+        )
 
     train_batches, val_batches = loaders["train"], loaders["val"]
     total_batches = len(train_batches)
