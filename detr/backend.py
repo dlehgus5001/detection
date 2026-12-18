@@ -56,7 +56,8 @@ def build(num_classes, size, device, *, weights=None, config=None, backbone_path
     else:
         model = DetrForObjectDetection(DetrConfig(
             backbone="resnet50", use_timm_backbone=True, use_pretrained_backbone=False, num_labels=num_classes,
-            dilation=backbone_stride == 16,
+            dilation=backbone_stride in (8, 16),
+            backbone_kwargs={"output_stride": 8} if backbone_stride == 8 else None,
         ))
         backbone_weights(model.model.backbone.conv_encoder.model, backbone_path)
     return DETR(model, size, device)

@@ -175,7 +175,7 @@ def train(architecture, build):
     checkpoint_args.add_argument("--resume", type=Path, help="Continue from last.pth")
     if architecture == "detr":
         checkpoint_args.add_argument(
-            "--backbone-stride", type=int, choices=(16, 32),
+            "--backbone-stride", type=int, choices=(8, 16, 32),
             help="Final feature stride for a new ImageNet-initialized DETR (16 uses DC5, default: 32)",
         )
     args = parse_training_args(parser, architecture, min_size=128)
