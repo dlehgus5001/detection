@@ -173,6 +173,11 @@ def train(architecture, build):
     checkpoint_args = parser.add_mutually_exclusive_group()
     checkpoint_args.add_argument("--weights", type=Path, help="Local detector initialization checkpoint")
     checkpoint_args.add_argument("--resume", type=Path, help="Continue from last.pth")
+    if architecture == "detr":
+        checkpoint_args.add_argument(
+            "--backbone-stride", type=int, choices=(16, 32),
+            help="Final feature stride for a new ImageNet-initialized DETR (16 uses DC5, default: 32)",
+        )
     args = parse_training_args(parser, architecture, min_size=128)
     if args.clip_labels and args.data_format != "yolo":
         parser.error("--clip-labels requires --data-format yolo")
@@ -201,7 +206,13 @@ def train(architecture, build):
         if args.size is not None and args.size != size:
             raise ValueError(f"--resume requires the original training size ({size})")
         config = checkpoint["config"] if checkpoint else None
-        adapter = build(len(classes), size, device, weights=args.weights, config=config, backbone_path=args.backbone)
+        build_options = {"backbone_stride": args.backbone_stride or 32} if architecture == "detr" else {}
+        adapter = build(
+            len(classes), size, device, weights=args.weights, config=config, backbone_path=args.backbone,
+            **build_options,
+        )
+        if architecture == "detr" and args.backbone is not None:
+            print(f"detr: backbone_stride={build_options['backbone_stride']}", flush=True)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
         parser.error(str(exc))
 
